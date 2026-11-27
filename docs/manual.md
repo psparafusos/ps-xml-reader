@@ -74,14 +74,32 @@ ou a pasta, se mudaram).
   perfil** à direita (ver Botão de perfil).
 - **Zona de soltar**, com **Abrir arquivo** e, embaixo, a **pasta de
   destino**: "Salvando em", o caminho completo e **Trocar**.
-- **Documentos de referência**: uma linha por documento (um por coluna, ou
-  um embaixo do outro na janela estreita), com o ícone do estado, o nome, a
-  versão e a vigência ("Versão 0019, vigência a partir de ..."; na TIPI,
-  "TIPI 2022, atualizada até ...") e, quando há algo a
-  fazer, a situação ("Faltando", "v0020 disponível"). À direita, a ação:
-  **Carregar** (documento faltando ou opcional) ou **Atualizar** (versão
-  nova achada pela verificação online). Clicar na linha abre o cartão do
-  documento nas Configurações; **Gerenciar** abre a aba inteira.
+- **Documentos de referência**: um item por arquivo que o app usa (planilha
+  de ST, TIPI, combustíveis e o cadastro do sistema de gestão), com o ícone
+  do estado, o nome, a versão e a vigência ("Versão 0019, vigência a partir
+  de ..."; na TIPI, "TIPI 2022, atualizada até ..."; no cadastro, "Extraído
+  em 14/11/2026") e, quando há algo a fazer, a situação ("Faltando", "v0020
+  disponível", "Opcional, não carregado"). Embaixo, a ação: **Carregar**
+  (arquivo faltando ou opcional) ou **Atualizar** (versão nova achada pela
+  verificação online). Quatro colunas quando cada uma tem pelo menos 220 px;
+  abaixo disso, duas colunas em duas linhas. Clicar no item (em qualquer
+  ponto da coluna, ou Enter no teclado) abre o **detalhe** dele;
+  **Gerenciar** abre as Configurações na aba Documentos de referência.
+
+**Detalhe de um arquivo**: janela por cima da tela (cabeça preta com o
+filete amarelo, X no canto; Esc fecha e o foco volta ao item). Mostra a
+situação em pastilha e os dados do arquivo (arquivo, versão ou data da
+extração, importado em e o que foi lido; os dados selecionam), **Usado
+por** (quem depende dele: planilha de ST e TIPI, a ferramenta ST, MVA e
+CFOP; combustíveis, a mesma ferramenta nos lubrificantes; cadastro, a coluna
+Código da casa e o XML de importação) e, no cadastro, a coluna Código da
+casa no perfil ativo, com **Ligar a coluna** quando está desligada (entra
+logo depois da Descrição). No rodapé, as ações das Configurações: **Remover**
+à esquerda, em vermelho, com a mesma confirmação; **Ver relatório da
+leitura**; **Atualizar** quando há versão nova; e **Trocar arquivo** ou
+**Carregar**. Arquivo que falta mostra o que ele é e de onde vem, e só o
+**Carregar**. Arquivo recusado ou planilha com segmentos não lidos abre as
+Configurações no cartão dele, como antes.
 
 **Pasta de destino**: na tela inicial, embaixo do **Abrir arquivo**
 ("Salvando em", o caminho completo e **Trocar**; sem pasta, "Escolha onde
@@ -743,12 +761,19 @@ apontar. No topo, o resultado: "✓ Tudo certo · 6 verificações" em verde, ou
   como na ferramenta ST, MVA e CFOP. Aviso leve e alerta
   forte contam como pontos para olhar. A "já conferida" tem **Abrir em nova
   janela**.
-- **Precisa de você**: com o cadastro carregado, a linha "Código da casa: N
-  de M itens definidos" (veja Coluna Código da casa); e cada item com a Qtd
-  recebida diferente da nota: clicar rola a tabela até a linha, destaca a
-  linha por um instante e põe o foco na caixa Qtd recebida dela.
+- **Precisa de você**: com a coluna Código da casa ligada e algum item sem
+  código, a pendência "N itens sem código da casa" (clicar leva ao próximo
+  item, um de cada vez; com todos definidos, sem cadastro ou com a coluna
+  desligada, ela não aparece); e cada item com a Qtd recebida diferente da
+  nota: clicar rola a tabela até a linha, destaca a linha por um instante e
+  põe o foco na caixa Qtd recebida dela.
 - **Ferramentas**: ações sobre a nota aberta, que mostram a prévia antes de
-  mudar alguma coisa. A primeira é **ST, MVA e CFOP** (veja abaixo).
+  mudar alguma coisa. A primeira linha é **Código da casa**: sem cadastro,
+  **Carregue o cadastro** (abre o detalhe do cadastro); com a coluna
+  desligada no perfil, **Coluna desligada, ligar** (liga logo depois da
+  Descrição); ligada, a situação "Código da casa: N de M itens definidos",
+  com o check verde quando todos estão definidos (veja Coluna Código da
+  casa). Depois, **ST, MVA e CFOP** (veja abaixo).
   Embaixo, **CFOPs de entrada**: a contagem por valor da coluna de anotação
   "CFOP de entrada" ("2102: 194 itens · 2403: 2 itens"), do que a ferramenta
   gravou e do que foi digitado, atualizada enquanto se digita. Clicar num
@@ -814,8 +839,9 @@ modo DANFE.
 Os documentos ficam na aba **Documentos de referência** das Configurações.
 Ela abre pelo menu do perfil (**Configurações**), pelas pastilhas Planilha
 de ST e TIPI do cartão da ferramenta ST (já no cartão daquele documento, com
-o foco nele), pelas linhas e pelo **Gerenciar** da tela
-inicial, e pelo atalho da ferramenta ST quando falta a planilha. O app vem
+o foco nele), pelo **Gerenciar** da tela inicial, e pelo atalho da
+ferramenta ST quando falta a planilha. Na tela inicial, cada item do cartão
+abre o detalhe do arquivo (veja Tela inicial). O app vem
 sem documentos; na primeira vez a aba explica o que carregar e para quê. Um
 cartão por documento:
 
@@ -1072,7 +1098,9 @@ Documentos de referência".
 **Na primeira vez que um cadastro é carregado**, o app pergunta uma vez se a
 coluna entra no perfil ativo, logo depois da Descrição: **Mostrar a coluna**
 ou **Agora não**. O perfil só muda com o "Mostrar a coluna"; depois, a
-coluna se liga e desliga no Editar colunas, como as outras.
+coluna se liga e desliga no Editar colunas, como as outras, e também pelo
+**Ligar a coluna** do detalhe do cadastro (tela inicial) e pela linha
+Código da casa do painel.
 
 **Ícone de confiança**: a cor diz o que fazer, e as barras dizem o quanto
 bateu.
@@ -1116,13 +1144,16 @@ desse fornecedor o item já vem com ela, na frente da sugestão do app. Elas
 aparecem nas Configurações, aba **Decisões lembradas**, com o tipo **Código
 da casa**, e podem ser apagadas ali.
 
-**Contador no painel**: na seção **Precisa de você** do painel da
-Conferência, a linha "Código da casa: N de M itens definidos". Contam como
+**No painel**: na seção **Ferramentas** do painel da Conferência, a linha
+Código da casa sempre mostra a situação: "Código da casa: N de M itens
+definidos" (sem cadastro, pede o cadastro; com a coluna desligada, oferece
+ligar). Em **Precisa de você**, só quando falta algum, a pendência "N itens
+sem código da casa", sem o total. Contam como
 definidos a escolha da pessoa, a decisão lembrada, o "nenhum" e a sugestão
 de confiança alta; precisam de você as sugestões de confiança média ou
 baixa, os itens com mais de um produto possível e os sem sugestão. Clicar na
-linha leva ao próximo item pendente, um de cada vez; com tudo definido, a
-linha fica com o check verde.
+pendência leva ao próximo item sem código, um de cada vez; com tudo
+definido, a pendência some e a situação fica com o check verde.
 
 **No `.psxml`**: ao salvar, a cópia leva o produto escolhido para cada item,
 de onde veio (sugestão do app, decisão lembrada ou escolha da pessoa) e o
@@ -1412,7 +1443,8 @@ src/
   filtroDecisoes.ts  busca e filtro por tipo das decisões lembradas
   dadosApp.ts        o que o app guarda e o backup (.psbackup)
   areaDocumentos.ts  aba Documentos de referência (cartões, relatório, verificação online)
-  estadoDocumentos.ts estado visível de cada documento (ícone, texto, versão nova)
+  estadoDocumentos.ts estado visível de cada documento (ícone, texto, versão nova, usado por)
+  detalheDocumento.ts detalhe de um arquivo aberto pelo cartão da tela inicial
   icones.ts          conjunto único de ícones, inclusive os de estado
   onlineSimulado.ts  gancho de desenvolvimento para testar a verificação online sem rede
   documentos.ts      documentos no processo principal: importação, rede, análise, decisões

@@ -11,14 +11,7 @@ o XML, mostra a nota de um jeito fácil de conferir e aponta o que precisa de
 atenção: quantidade recebida diferente, totais que não fecham, parcela
 vencida, nota de outra empresa, nota que já foi conferida.
 
-```mermaid
-flowchart LR
-  xml["XML da nota<br/>NF-e, NFC-e, CT-e, NFS-e"] --> app["PS Reader"]
-  app --> conf["Conferência<br/>itens, avisos e anotações"]
-  app --> doc["Documento<br/>DANFE, DACTE, DANFSe"]
-  conf --> salvos["Arquivos salvos<br/>cópia .psxml e PDF"]
-  doc --> salvos
-```
+![Fluxo do PS Reader: o XML da nota (NF-e, NFC-e, CT-e ou NFS-e) entra no PS Reader, que mostra a Conferência (itens, avisos e anotações) e o Documento (DANFE, DACTE, DANFSe); os dois viram arquivos salvos, a cópia .psxml e o PDF](docs/imagens/fluxo.svg)
 
 ## O que ele faz
 
@@ -59,6 +52,9 @@ Com ele, a coluna **Código da casa** mostra em cada item da nota o produto da
 loja e o fator ("12 UN por CX"), com um ícone de confiança. Você confirma ou
 escolhe outro no quadro do item, o app lembra a escolha na próxima nota do
 mesmo fornecedor, e o painel conta quantos itens ainda precisam de você.
+O cadastro fica no cartão Documentos de referência da tela inicial, ao lado
+da planilha de ST, da TIPI e dos combustíveis: clique no item para ver o que
+foi lido, quem usa o arquivo, trocar, remover ou ligar a coluna.
 
 ![Coluna Código da casa na Conferência, com o produto da loja e a confiança de cada item](docs/imagens/codigo-casa.png)
 

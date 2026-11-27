@@ -14,6 +14,10 @@ import {
 
 export const NOME_CADASTRO = 'Cadastro do sistema de gestão';
 
+/** O que o cadastro é e para que serve (cartão das Configurações e detalhe da tela inicial). */
+export const PARA_QUE_CADASTRO =
+  'Opcional. Arquivo .json exportado do sistema de gestão da loja no formato "Cadastro do sistema de gestão" (versão 1): fornecedores, produtos, vínculos de código, fatores de conversão e notas já lançadas. Com ele, a coluna Código da casa da Conferência sugere, em cada item da nota, o produto da casa e o fator.';
+
 /** Versão do cadastro-info.json. */
 export const FORMATO_INFO_CADASTRO = 1;
 
@@ -184,6 +188,14 @@ export function seloCadastro(e: EstadoCadastro): {
       texto: `Carregado com ${n.toLocaleString('pt-BR')} ${n === 1 ? 'ponto de atenção' : 'pontos de atenção'}`,
     };
   return { estado: 'ok', texto: 'Carregado' };
+}
+
+/** Cadastro carregado: o aviso de sucesso (Configurações e tela inicial). */
+export function textoCadastroCarregado(info: InfoCadastro): string {
+  const n = info.totalPontos;
+  return n === 0
+    ? `${NOME_CADASTRO}: carregado.`
+    : `${NOME_CADASTRO}: carregado com ${n} ${n === 1 ? 'ponto de atenção' : 'pontos de atenção'}.`;
 }
 
 /** "2026-11-14T12:30:00" -> "14/11/2026 às 12:30"; "2026-11-14" -> "14/11/2026". */

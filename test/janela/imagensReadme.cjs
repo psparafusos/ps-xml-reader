@@ -158,6 +158,26 @@ const FIXAR_HOJE = `(() => {
   window.Date = DataFixa;
   return true;
 })()`;
+/** Hora fixa da importação do cadastro nas imagens (a extração é 14/11 às 12:30). */
+const IMPORTADO = `${HOJE}T13:04:00-03:00`;
+
+/**
+ * Date do processo principal com o "agora" parado em `iso` (só durante a
+ * importação do cadastro das imagens). Datas com argumento ficam iguais.
+ */
+function dataFixa(Real, iso) {
+  const fixo = new Real(iso).getTime();
+  return class DataFixa extends Real {
+    constructor(...a) {
+      if (a.length === 0) super(fixo);
+      else super(...a);
+    }
+    static now() {
+      return fixo;
+    }
+  };
+}
+
 const SOLTAR_HOJE = `(() => {
   if (window.__dataReal) {
     window.Date = window.__dataReal;
@@ -382,6 +402,34 @@ async function casosImagensReadme(ctx) {
       pngOtimizado(img.toBitmap(), width, height),
     );
   }
+  /**
+   * Rola a área da nota até a tabela de itens, com o título "Itens" e o
+   * Ordenar por à mostra (150 px acima). A tabela pode se refazer logo
+   * depois (painel aberto, motor do cadastro): repete até a tabela ficar
+   * parada no mesmo lugar, para a imagem não sair às vezes sem rolar.
+   */
+  async function rolarAteItens() {
+    let antes = null;
+    for (let i = 0; i < 10; i++) {
+      const topo = await avaliar(`(() => {
+        const t = document.querySelector('#nota table.tabela--itens');
+        t.scrollIntoView({ block: 'start' });
+        let r = t.parentElement;
+        while (r && !(r.scrollHeight > r.clientHeight && /auto|scroll/.test(getComputedStyle(r).overflowY))) r = r.parentElement;
+        r = r || document.scrollingElement;
+        r.scrollTop = Math.max(0, r.scrollTop - 150);
+        return Math.round(t.getBoundingClientRect().top);
+      })()`);
+      await espera(400);
+      const depois = await avaliar(
+        `Math.round(document.querySelector('#nota table.tabela--itens').getBoundingClientRect().top)`,
+      );
+      if (depois === topo && depois === antes) return;
+      antes = depois;
+    }
+    throw new Error('a tabela de itens não parou no lugar');
+  }
+
   const tamanho = async (w, h) => {
     janela().setContentSize(w, h);
     await espera(500);
@@ -426,16 +474,7 @@ async function casosImagensReadme(ctx) {
           `document.querySelector('.conferencia__expandir')?.click(); true`,
         );
         await espera(500);
-        await avaliar(`(() => {
-          const t = document.querySelector('#nota table.tabela--itens');
-          t.scrollIntoView({ block: 'start' });
-          // Sobe um pouco: o título "Itens" e o Ordenar por à mostra.
-          let r = t.parentElement;
-          while (r && !(r.scrollHeight > r.clientHeight && /auto|scroll/.test(getComputedStyle(r).overflowY))) r = r.parentElement;
-          r = r || document.scrollingElement;
-          r.scrollTop = Math.max(0, r.scrollTop - 150);
-          return true;
-        })()`);
+        await rolarAteItens();
         await gravar('conferencia.png');
 
         // Editar colunas.
@@ -487,18 +526,24 @@ async function casosImagensReadme(ctx) {
           'o menu do perfil não fechou',
         );
 
-        // Cadastro do sistema de gestão nos Documentos de referência.
+        // Cadastro do sistema de gestão nos Documentos de referência. A hora
+        // da importação (gravada pelo processo principal, este mesmo
+        // processo) fica fixa em IMPORTADO: a cadastro.png só muda quando a
+        // tela muda.
         await estadoLimpo();
         const original = dialog.showOpenDialog;
         dialog.showOpenDialog = async () => ({
           canceled: false,
           filePaths: [CADASTRO],
         });
+        const DataReal = global.Date;
         try {
+          global.Date = dataFixa(DataReal, IMPORTADO);
           const r = await avaliar('window.psApi.importarCadastro()');
           if (r.status !== 'ok')
             throw new Error(`cadastro: ${JSON.stringify(r)}`);
         } finally {
+          global.Date = DataReal;
           dialog.showOpenDialog = original;
         }
         await avaliar(`document.getElementById('btn-documentos').click()`);
@@ -540,15 +585,7 @@ async function casosImagensReadme(ctx) {
           `document.querySelector('.conferencia__expandir')?.click(); true`,
         );
         await espera(500);
-        await avaliar(`(() => {
-          const t = document.querySelector('#nota table.tabela--itens');
-          t.scrollIntoView({ block: 'start' });
-          let r = t.parentElement;
-          while (r && !(r.scrollHeight > r.clientHeight && /auto|scroll/.test(getComputedStyle(r).overflowY))) r = r.parentElement;
-          r = r || document.scrollingElement;
-          r.scrollTop = Math.max(0, r.scrollTop - 150);
-          return true;
-        })()`);
+        await rolarAteItens();
         await gravar('codigo-casa.png');
       } finally {
         await avaliar(SOLTAR_HOJE).catch(() => null);

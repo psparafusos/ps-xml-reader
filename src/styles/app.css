@@ -1542,12 +1542,13 @@ ul {
   margin-right: auto;
 }
 
-/* Painel: a linha do código da casa, antes das divergências. */
-.conferencia__casa--ok {
+/* Painel: a situação do código da casa (Ferramentas) e a pendência "N
+   itens sem código da casa", antes das divergências (Precisa de você). */
+.conferencia__casa {
   display: flex;
   align-items: flex-start;
   gap: var(--esp-2);
-  padding: var(--esp-2);
+  padding: var(--esp-1) 0;
 }
 
 .conferencia__casa-bloco {

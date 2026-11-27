@@ -356,8 +356,10 @@
   }
 
   /* Documentos de referência: largura toda, abaixo da zona de soltar, um
-     documento por coluna; "Gerenciar" no canto. Estreito (o cartão com menos
-     de 720px), um embaixo do outro. */
+     arquivo por coluna (os três documentos e o cadastro); "Gerenciar" no
+     canto. Quatro colunas quando cada uma tem pelo menos
+     220 px; abaixo disso, duas colunas em duas linhas (nunca
+     três e uma sobrando). */
   .inicio__docs {
     container-type: inline-size;
   }
@@ -369,17 +371,20 @@
     gap: var(--esp-3);
   }
 
-  /* Documentos de referência: uma linha por documento, com o ícone do
-     estado, o nome, a versão e a ação. A linha abre a tela de Documentos. */
+  /* Documentos de referência: uma coluna por arquivo, com o ícone do
+     estado, o nome, a versão e a ação. A coluna inteira abre o detalhe. */
   .docs-lista {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    row-gap: var(--esp-3);
     margin: 0;
     padding: 0;
     list-style: none;
   }
 
-  /* Coluna: ícone e nome, a versão (até duas linhas) e a ação embaixo. */
+  /* Coluna: ícone, nome e a seta, a versão (até duas linhas) e a ação
+     embaixo. Duas por linha: a segunda com o filete à esquerda; a segunda
+     linha com o filete em cima. */
   .docs-linha {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
@@ -387,17 +392,43 @@
     align-items: start;
     row-gap: var(--esp-1);
     min-width: 0;
-    padding: 0 var(--esp-4);
+    padding: 0 0 0 var(--esp-4);
     border-left: var(--borda) solid var(--cartao-borda);
+    cursor: pointer;
   }
 
-  .docs-linha:first-child {
+  .docs-linha:nth-child(odd) {
     padding-left: 0;
+    padding-right: var(--esp-4);
     border-left: 0;
   }
 
-  .docs-linha:last-child {
-    padding-right: 0;
+  .docs-linha:nth-child(n + 3) {
+    padding-top: var(--esp-3);
+    border-top: var(--borda) solid var(--cartao-borda);
+  }
+
+  /* 4 x 220 px: o @container não lê variável. */
+  @container (min-width: 880px) {
+    .docs-lista {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+
+    /* nth-child(n): o mesmo peso das regras de duas colunas acima. */
+    .docs-linha:nth-child(n) {
+      padding: 0 var(--esp-4);
+      border-top: 0;
+      border-left: var(--borda) solid var(--cartao-borda);
+    }
+
+    .docs-linha:first-child {
+      padding-left: 0;
+      border-left: 0;
+    }
+
+    .docs-linha:last-child {
+      padding-right: 0;
+    }
   }
 
   .docs-linha__abrir {
@@ -405,6 +436,7 @@
     align-items: flex-start;
     gap: var(--esp-3);
     min-width: 0;
+    width: calc(100% + var(--esp-2));
     padding: var(--esp-2);
     margin-left: calc(-1 * var(--esp-2));
     border: 0;
@@ -416,8 +448,16 @@
     cursor: pointer;
   }
 
-  .docs-linha__abrir:hover {
+  /* Mouse em cima de qualquer ponto da coluna: o fundo bege no nome. */
+  .docs-linha:hover .docs-linha__abrir {
     background: var(--bancada-fundo);
+  }
+
+  .docs-linha:active:not(
+      :has(.docs-linha__acao:active, .docs-linha__erro:active)
+    )
+    .docs-linha__abrir {
+    background: var(--cartao-borda);
   }
 
   .docs-linha__abrir:focus-visible {
@@ -459,6 +499,8 @@
   }
 
   .docs-linha__seta {
+    flex: none;
+    align-self: center;
     margin-left: auto;
     color: var(--cor-icone);
   }
@@ -491,31 +533,6 @@
     min-width: 0;
     margin: 0;
     overflow-wrap: anywhere;
-  }
-
-  @container (max-width: 720px) {
-    .docs-lista {
-      grid-template-columns: minmax(0, 1fr);
-    }
-
-    .docs-linha {
-      grid-template-columns: minmax(0, 1fr) auto;
-      grid-template-rows: none;
-      align-items: center;
-      column-gap: var(--esp-2);
-      padding: 0;
-      border-top: var(--borda) solid var(--cartao-borda);
-      border-left: 0;
-    }
-
-    .docs-linha:first-child {
-      border-top: 0;
-    }
-
-    .docs-linha__acao {
-      align-self: center;
-      padding-left: 0;
-    }
   }
 
   .docs-linha__progresso {
@@ -1037,5 +1054,131 @@
   .st__tabela th {
     background: var(--cor-destaque);
     color: var(--cor-texto-sobre-destaque);
+  }
+}
+
+/* ---------- detalhe de um arquivo (src/detalheDocumento.ts) ---------- */
+
+/* Janela do item do cartão "Documentos de referência": a cabeça preta com o
+   filete amarelo e o X (as das outras janelas), o corpo bege com blocos
+   brancos (situação e dados, "Usado por", a coluna Código da casa e o
+   relatório) e o rodapé com Remover à esquerda e as outras ações à direita. */
+@media screen {
+  .painel--detalhe-doc {
+    width: min(
+      var(--largura-detalhe-documento),
+      calc(100vw - 2 * var(--esp-4))
+    );
+  }
+
+  .detalhe-doc__corpo {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: var(--esp-3);
+    padding: var(--esp-4) var(--esp-5);
+    overflow-y: auto;
+  }
+
+  .detalhe-doc__bloco {
+    display: flex;
+    flex-direction: column;
+    gap: var(--esp-2);
+    padding: var(--esp-4);
+    border: var(--borda) solid var(--cartao-borda);
+    border-radius: var(--cartao-raio);
+    background: var(--cartao-fundo);
+  }
+
+  .detalhe-doc__bloco .titulo-secao {
+    margin: 0;
+  }
+
+  .detalhe-doc__situacao,
+  .detalhe-doc__coluna {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--esp-2) var(--esp-3);
+  }
+
+  .detalhe-doc__andamento {
+    color: var(--cor-texto-forte);
+    font-size: var(--fs-sm);
+    font-weight: var(--peso-medio);
+  }
+
+  .detalhe-doc__dados {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    gap: var(--esp-1) var(--esp-4);
+    margin: 0;
+    font-size: var(--fs-md);
+  }
+
+  .detalhe-doc__dado {
+    display: contents;
+  }
+
+  .detalhe-doc__dado dt {
+    color: var(--titulo-secao-cor);
+  }
+
+  .detalhe-doc__dado dd {
+    margin: 0;
+    color: var(--cor-texto-forte);
+    overflow-wrap: anywhere;
+    user-select: text;
+  }
+
+  .detalhe-doc__texto {
+    margin: 0;
+    color: var(--cor-texto);
+    font-size: var(--fs-md);
+    line-height: var(--altura-linha);
+    user-select: text;
+  }
+
+  .detalhe-doc__erro {
+    margin: 0;
+  }
+
+  /* Quem depende do arquivo: pastilhas que só informam (não são botões). */
+  .detalhe-doc__uso {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--esp-2);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .detalhe-doc__chip {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--esp-5);
+    padding: 0 var(--esp-3);
+    border: var(--borda) solid var(--cartao-borda);
+    border-radius: var(--pastilha-raio);
+    background: var(--bancada-fundo);
+    color: var(--cor-texto-forte);
+    font-size: var(--fs-sm);
+    font-weight: var(--peso-medio);
+  }
+
+  .detalhe-doc__relatorio {
+    padding: var(--esp-4);
+    border: var(--borda) solid var(--cartao-borda);
+    border-radius: var(--cartao-raio);
+    background: var(--cartao-fundo);
+  }
+
+  .detalhe-doc__rodape {
+    justify-content: flex-end;
+  }
+
+  .detalhe-doc__remover {
+    margin-right: auto;
   }
 }

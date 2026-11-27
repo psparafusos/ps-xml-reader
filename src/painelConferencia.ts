@@ -48,6 +48,16 @@ export interface AcoesPainel {
   /** Leva ao item na coluna Código da casa. */
   irParaCodigoCasa?(nItem: string): void;
   /**
+   * A coluna Código da casa no perfil ativo: sem cadastro carregado,
+   * desligada ou ligada. Sem a função: sem a linha "Código da casa" nas
+   * Ferramentas.
+   */
+  situacaoCodigoCasa?(): 'sem-cadastro' | 'desligada' | 'ligada';
+  /** Abre o detalhe do cadastro do sistema de gestão (Carregar). */
+  abrirDetalheCadastro?(): void;
+  /** Liga a coluna Código da casa no perfil ativo. */
+  ligarColunaCasa?(): void;
+  /**
    * Ids das ferramentas à mostra, na ordem do perfil (as de janela própria
    * pelo id e "cfops-entrada" para o resumo). Sem a função: todas, na ordem
    * de sempre.
@@ -322,7 +332,6 @@ export function criarPainel(
           );
 
     const ferramentas = blocosFerramentas();
-    const casa = linhaCodigoCasa();
     corpo.replaceChildren(
       cabecalho,
       resultado,
@@ -330,7 +339,7 @@ export function criarPainel(
         'Verificações automáticas',
         el('ul', 'conferencia__lista', ...r.verificacoes.map(linhaVerificacao)),
       ),
-      secao('Precisa de você', casa, pendencias),
+      secao('Precisa de você', pendenciaCodigoCasa(), pendencias),
       ...(ferramentas.length > 0 ? [secao('Ferramentas', ...ferramentas)] : []),
       ...(acoes.folhaPdf
         ? [secao('Ao imprimir e no PDF', acoes.folhaPdf())]
@@ -342,33 +351,54 @@ export function criarPainel(
   let casaAtual: string | null = null;
 
   /**
-   * "Código da casa: N de M itens definidos", com quantos precisam da pessoa
-   * (confiança média ou baixa, ambíguos, sem sugestão). Clicar leva ao
-   * próximo pendente, um de cada vez, dando a volta.
+   * Situação da coluna ligada, na linha das Ferramentas: "Código da casa: N
+   * de M itens definidos", com o check verde quando todos estão definidos
+   * e o triângulo amarelo quando falta algum. Só informa: a pendência (e o
+   * clique que leva ao item) fica em "Precisa de você".
    */
   function linhaCodigoCasa(): HTMLElement | false {
     const r = acoes.codigoCasa?.() ?? null;
     if (!r) return false;
-    const n = r.pendentes.length;
-    const titulo = `Código da casa: ${r.definidos} de ${r.total} ${r.total === 1 ? 'item definido' : 'itens definidos'}`;
-    if (n === 0)
-      return el(
-        'div',
-        'conferencia__casa conferencia__casa--ok',
-        sinal('ok'),
-        el('span', 'conferencia__linha-titulo', titulo),
-      );
+    const ok = r.pendentes.length === 0;
+    return el(
+      'div',
+      `conferencia__casa${ok ? ' conferencia__casa--ok' : ''}`,
+      sinal(ok ? 'ok' : 'leve'),
+      el(
+        'span',
+        'conferencia__linha-titulo',
+        `Código da casa: ${r.definidos} de ${r.total} ${r.total === 1 ? 'item definido' : 'itens definidos'}`,
+      ),
+    );
+  }
+
+  /**
+   * Pendência do Código da casa em "Precisa de você": "N itens sem código da
+   * casa" (confiança média ou baixa, ambíguos, sem sugestão), só com a
+   * coluna ligada e algum item sem código. Clicar leva ao próximo, um de
+   * cada vez, dando a volta.
+   */
+  function pendenciaCodigoCasa(): HTMLElement | false {
+    if (acoes.situacaoCodigoCasa && acoes.situacaoCodigoCasa() !== 'ligada')
+      return false;
+    const r = acoes.codigoCasa?.() ?? null;
+    const n = r?.pendentes.length ?? 0;
+    if (!r || n === 0) return false;
     const b = botao(
-      'conferencia__pendencia conferencia__casa',
+      'conferencia__pendencia conferencia__casa-pendencia',
       sinal('leve'),
       el(
         'span',
         'conferencia__pendencia-textos',
-        el('span', 'conferencia__linha-titulo', titulo),
+        el(
+          'span',
+          'conferencia__linha-titulo',
+          `${n} ${n === 1 ? 'item sem código da casa' : 'itens sem código da casa'}`,
+        ),
         el(
           'span',
           'conferencia__pendencia-detalhe',
-          `${n} ${n === 1 ? 'precisa' : 'precisam'} de você. Clique para ir ao próximo.`,
+          'Clique para ir ao próximo.',
         ),
       ),
     );
@@ -384,8 +414,52 @@ export function criarPainel(
   }
 
   /**
+   * "Código da casa" nas Ferramentas: sem cadastro, "Carregue o cadastro"
+   * (abre o detalhe dele); com a coluna desligada no perfil, "Coluna
+   * desligada, ligar"; ligada, o contador de itens definidos.
+   */
+  function blocoCodigoCasa(): HTMLElement | false {
+    const situacao = acoes.situacaoCodigoCasa?.();
+    if (!situacao) return false;
+    let conteudo: HTMLElement | false;
+    if (situacao === 'ligada') conteudo = linhaCodigoCasa();
+    else {
+      const b = botao(
+        'botao botao--claro botao--pequeno',
+        el(
+          'span',
+          '',
+          situacao === 'sem-cadastro'
+            ? 'Carregue o cadastro'
+            : 'Coluna desligada, ligar',
+        ),
+      );
+      b.dataset.casaAcao = situacao;
+      b.addEventListener('click', () => {
+        if (situacao === 'sem-cadastro') acoes.abrirDetalheCadastro?.();
+        else acoes.ligarColunaCasa?.();
+      });
+      conteudo = el('div', 'conferencia__acoes', b);
+    }
+    const bloco = el(
+      'div',
+      'conferencia__ferramenta conferencia__casa-ferramenta',
+      el('span', 'conferencia__linha-titulo', 'Código da casa'),
+      el(
+        'p',
+        'conferencia__pendencia-detalhe',
+        'O produto da loja em cada item, pelo cadastro do sistema de gestão.',
+      ),
+      conteudo,
+    );
+    bloco.dataset.casa = situacao;
+    return bloco;
+  }
+
+  /**
    * O conteúdo da seção Ferramentas na ordem do perfil: as linhas seguidas
-   * ficam numa lista só; o resumo de CFOPs entra onde o perfil manda.
+   * ficam numa lista só; o resumo de CFOPs entra onde o perfil manda. O
+   * Código da casa vem antes de tudo.
    */
   function blocosFerramentas(): HTMLElement[] {
     const janela = acoes.ferramentasJanela();
@@ -393,7 +467,8 @@ export function criarPainel(
       ...janela.map((f) => f.id),
       'cfops-entrada',
     ];
-    const blocos: HTMLElement[] = [];
+    const casa = blocoCodigoCasa();
+    const blocos: HTMLElement[] = casa ? [casa] : [];
     let lista: HTMLElement | null = null;
     const linha = (li: HTMLLIElement) => {
       if (!lista) blocos.push((lista = el('ul', 'conferencia__lista')));

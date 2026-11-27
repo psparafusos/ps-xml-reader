@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 896 228" width="896" height="228" role="img" aria-labelledby="fluxo-titulo fluxo-desc">
+  <title id="fluxo-titulo">Como o PS Reader funciona</title>
+  <desc id="fluxo-desc">O XML da nota (NF-e, NFC-e, CT-e ou NFS-e) entra no PS Reader, que mostra a Conferência (itens, avisos e anotações) e o Documento (DANFE, DACTE, DANFSe); os dois viram arquivos salvos: a cópia .psxml e o PDF.</desc>
+  <!-- Visual do app (src/styles/tokens.css): o fundo bege da Bancada,
+       cartões brancos com a borda clara e raio 12, o PS Reader na faixa
+       preta com o filete amarelo (amarelo nunca é texto), títulos em preto,
+       texto em cinza escuro e as setas no cinza médio (só borda e ícone). -->
+  <defs>
+    <marker id="seta" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M1 1 9 5 1 9" fill="none" stroke="#8A8A8A" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+    <clipPath id="faixa">
+      <rect x="256" y="82" width="148" height="64" rx="12"/>
+    </clipPath>
+  </defs>
+  <style>
+    text { font-family: 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif; }
+    .nome { font-size: 14px; font-weight: 600; fill: #161616; }
+    .sub { font-size: 12px; font-weight: 400; fill: #555555; }
+    .cartao { fill: #FFFFFF; stroke: #E2DED5; stroke-width: 1; }
+    .linha { fill: none; stroke: #8A8A8A; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  </style>
+  <rect x="0" y="0" width="896" height="228" rx="16" fill="#F3F1EC"/>
+
+  <!-- XML da nota -->
+  <rect class="cartao" x="24.5" y="82.5" width="184" height="63" rx="12"/>
+  <text class="nome" x="116.5" y="109" text-anchor="middle">XML da nota</text>
+  <text class="sub" x="116.5" y="128" text-anchor="middle">NF-e, NFC-e, CT-e, NFS-e</text>
+
+  <!-- PS Reader: a faixa preta com o filete amarelo -->
+  <g clip-path="url(#faixa)">
+    <rect x="256" y="82" width="148" height="64" fill="#161616"/>
+    <rect x="256" y="142" width="148" height="4" fill="#FFC400"/>
+  </g>
+  <text x="330" y="119" text-anchor="middle" font-size="16" font-weight="700" fill="#FFFFFF">PS Reader</text>
+
+  <!-- Conferência e Documento -->
+  <rect class="cartao" x="452.5" y="24.5" width="204" height="63" rx="12"/>
+  <text class="nome" x="554.5" y="51" text-anchor="middle">Conferência</text>
+  <text class="sub" x="554.5" y="70" text-anchor="middle">itens, avisos e anotações</text>
+
+  <rect class="cartao" x="452.5" y="140.5" width="204" height="63" rx="12"/>
+  <text class="nome" x="554.5" y="167" text-anchor="middle">Documento</text>
+  <text class="sub" x="554.5" y="186" text-anchor="middle">DANFE, DACTE, DANFSe</text>
+
+  <!-- Arquivos salvos -->
+  <rect class="cartao" x="704.5" y="82.5" width="168" height="63" rx="12"/>
+  <text class="nome" x="788.5" y="109" text-anchor="middle">Arquivos salvos</text>
+  <text class="sub" x="788.5" y="128" text-anchor="middle">cópia .psxml e PDF</text>
+
+  <!-- Setas -->
+  <path class="linha" d="M210 114 H250" marker-end="url(#seta)"/>
+  <path class="linha" d="M406 114 H428 V56 H446" marker-end="url(#seta)"/>
+  <path class="linha" d="M428 114 V172 H446" marker-end="url(#seta)"/>
+  <path class="linha" d="M658 56 H680 V114 H698" marker-end="url(#seta)"/>
+  <path class="linha" d="M658 172 H680 V114"/>
+</svg>

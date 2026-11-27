@@ -97,10 +97,18 @@ import {
   progressoAreaDocumentos,
 } from './areaDocumentos';
 import {
-  linhasDocumentos,
+  linhasArquivos,
   pastilhasDocumentos,
   type LinhaDocumento,
+  type TipoArquivo,
 } from './estadoDocumentos';
+import {
+  abrirDetalhe,
+  atualizarDetalhe,
+  fecharDetalhe,
+  type AcoesDetalhe,
+} from './detalheDocumento';
+import { NOME_CADASTRO, textoCadastroCarregado } from './cadastro/documento';
 import { NOME_DOCUMENTO } from './fiscal/documentos';
 import { rotuloDocumento } from './leituraDocumentos';
 import {
@@ -1555,6 +1563,14 @@ const painel = criarPainel(painelEl, notaEl, {
   ferramentasJanela: () => [ferramentaST],
   codigoCasa: () => codigoCasa.resumo(),
   irParaCodigoCasa: (nItem) => irParaItem(nItem, ID_CODIGO_CASA),
+  situacaoCodigoCasa: () =>
+    !codigoCasa.comCadastro()
+      ? 'sem-cadastro'
+      : colunaCasaLigada()
+        ? 'ligada'
+        : 'desligada',
+  abrirDetalheCadastro: () => abrirDetalheArquivo('cadastro'),
+  ligarColunaCasa: () => void ligarColunaCasa(),
   folhaPdf: () => seletorFolhaPdf(),
   ordemFerramentas: () => ferramentasVisiveis(ferramentasAtivas()),
   resumoCfop: () => {
@@ -4277,17 +4293,18 @@ const ferramentaST: FerramentaJanela = {
 
 // Documentos de referência: pastilhas da barra da nota e da faixa da tela
 // inicial (cada uma um botão que abre o cartão do documento), e a lista do cartão
-// "Documentos de referência" (uma linha por documento, com o ícone do
-// estado). Mudou (importação em outra janela, verificação ao abrir),
-// atualiza tudo.
+// "Documentos de referência" (uma coluna por arquivo: os três documentos e o
+// cadastro do sistema de gestão, com o ícone do estado; clicar abre o
+// detalhe, src/detalheDocumento.ts). Mudou (importação em outra janela,
+// verificação ao abrir), atualiza tudo.
 const btnDocumentos = $('btn-documentos') as HTMLButtonElement;
 const listaDocumentos = $('documentos-lista');
 /** Download do Atualizar em andamento, por documento. */
-const progressoDocumentos = new Map<TipoDocumento, ProgressoDocumento>();
+const progressoDocumentos = new Map<TipoArquivo, ProgressoDocumento>();
 /** Atualizar ou Carregar que falhou: o motivo fica na linha até a próxima tentativa. */
-const erroDocumentos = new Map<TipoDocumento, string>();
+const erroDocumentos = new Map<TipoArquivo, string>();
 /** Atualizar ou Carregar desta janela em andamento. */
-const ocupadoDocumentos = new Set<TipoDocumento>();
+const ocupadoDocumentos = new Set<TipoArquivo>();
 
 /**
  * Pastilha de documento clicada (barra da nota ou faixa da tela inicial): o
@@ -4369,9 +4386,11 @@ function aoImportarNaLista(
   }
   if (r.status === 'erro') erroDocumentos.set(tipo, r.mensagem);
   // Recusado com o que fazer, ou planilha parcial esperando confirmação:
-  // a tela de Documentos mostra tudo, no cartão dele.
-  if (r.status === 'parcial' || (r.status === 'erro' && r.oQueFazer))
+  // a tela de Documentos mostra tudo, no cartão dele (no lugar do detalhe).
+  if (r.status === 'parcial' || (r.status === 'erro' && r.oQueFazer)) {
+    fecharDetalhe();
     abrirAreaDocumentos({ cartao: tipo, resultado: r });
+  }
 }
 
 async function acaoDocumento(
@@ -4393,8 +4412,74 @@ async function acaoDocumento(
   } finally {
     ocupadoDocumentos.delete(tipo);
     progressoDocumentos.delete(tipo);
-    atualizarDocumentos();
+    await recarregarDocumentos();
   }
+}
+
+/**
+ * Carregar do cadastro do sistema de gestão na tela inicial (linha do
+ * cartão e detalhe): o mesmo canal das Configurações; carregado, pergunta
+ * uma vez da coluna Código da casa.
+ */
+async function carregarCadastroNaLista(): Promise<void> {
+  if (ocupadoDocumentos.has('cadastro')) return;
+  ocupadoDocumentos.add('cadastro');
+  erroDocumentos.delete('cadastro');
+  if (estadoDocumentos) desenharListaDocumentos(estadoDocumentos);
+  let carregou = false;
+  try {
+    const r = await window.psApi.importarCadastro();
+    if (r.status === 'ok') {
+      carregou = true;
+      mostrarSucesso(textoCadastroCarregado(r.info));
+    } else if (r.status === 'erro') erroDocumentos.set('cadastro', r.mensagem);
+  } catch (erro) {
+    erroDocumentos.set(
+      'cadastro',
+      `Não foi possível carregar: ${erro instanceof Error ? erro.message : String(erro)}`,
+    );
+    console.error(erro);
+  } finally {
+    ocupadoDocumentos.delete('cadastro');
+    await recarregarDocumentos();
+  }
+  if (carregou) await perguntarColunaCasa();
+}
+
+/** O que o detalhe de um arquivo faz (src/detalheDocumento.ts). */
+const acoesDetalhe: AcoesDetalhe = {
+  estado: () => estadoDocumentos,
+  erro: (tipo) => erroDocumentos.get(tipo) ?? null,
+  ocupado: (tipo) => ocupadoDocumentos.has(tipo),
+  carregar: (tipo) =>
+    tipo === 'cadastro'
+      ? carregarCadastroNaLista()
+      : acaoDocumento(tipo, () => window.psApi.importarDocumento(tipo)),
+  atualizar: (tipo) =>
+    acaoDocumento(tipo, () => window.psApi.baixarDocumento(tipo)),
+  removido: async (tipo) => {
+    erroDocumentos.delete(tipo);
+    mostrarSucesso(
+      tipo === 'cadastro'
+        ? `${NOME_CADASTRO} removido`
+        : `${NOME_DOCUMENTO[tipo]} removida`,
+    );
+    await recarregarDocumentos();
+  },
+  colunaCasa: () => ({
+    ligada: colunaCasaLigada(),
+    perfil: perfisAtual?.nomeAtivo ?? '',
+  }),
+  ligarColunaCasa: () => ligarColunaCasa(),
+};
+
+/**
+ * Abre o detalhe do arquivo (item do cartão, linha do painel). Do cartão, o
+ * foco volta ao item ao fechar.
+ */
+function abrirDetalheArquivo(tipo: TipoArquivo, origem?: HTMLElement): void {
+  if (!estadoDocumentos) return;
+  abrirDetalhe(tipo, acoesDetalhe, origem);
 }
 
 function linhaDocumento(l: LinhaDocumento): HTMLElement {
@@ -4419,20 +4504,18 @@ function linhaDocumento(l: LinhaDocumento): HTMLElement {
   abrir.type = 'button';
   abrir.setAttribute(
     'aria-label',
-    `${l.nome}: ${[l.situacao, l.detalhe].filter(Boolean).join(', ')}. Abrir na tela de Documentos.`,
+    `${l.nome}: ${[l.situacao, l.detalhe].filter(Boolean).join(', ')}. Ver o detalhe.`,
   );
-  abrir.addEventListener('click', () =>
-    abrirAreaDocumentos({ cartao: l.tipo }),
-  );
+  abrir.addEventListener('click', () => abrirDetalheArquivo(l.tipo, abrir));
+  const seta = icone(...ICONES.setaDireita);
+  seta.classList.add('docs-linha__seta');
+  abrir.append(seta);
 
   const ocupado = ocupadoDocumentos.has(l.tipo);
   let acao: Element | null = null;
   if (ocupado && progressoDocumentos.has(l.tipo))
     acao = indicadorProgresso(progressoDocumentos.get(l.tipo));
-  else if (
-    l.versaoNova ||
-    (ocupado && l.estado !== 'faltando' && l.estado !== 'opcional')
-  ) {
+  else if (l.versaoNova && l.tipo !== 'cadastro') {
     const b = botao(
       'botao botao--principal botao--pequeno',
       icone(...ICONES.salvar),
@@ -4442,8 +4525,7 @@ function linhaDocumento(l: LinhaDocumento): HTMLElement {
     b.dataset.foco = 'acao';
     b.addEventListener(
       'click',
-      () =>
-        void acaoDocumento(l.tipo, () => window.psApi.baixarDocumento(l.tipo)),
+      () => void acoesDetalhe.atualizar(l.tipo as TipoDocumento),
     );
     acao = b;
   } else if (l.estado === 'faltando' || l.estado === 'opcional') {
@@ -4454,18 +4536,12 @@ function linhaDocumento(l: LinhaDocumento): HTMLElement {
     );
     b.disabled = ocupado;
     b.dataset.foco = 'acao';
-    b.addEventListener(
-      'click',
-      () =>
-        void acaoDocumento(l.tipo, () =>
-          window.psApi.importarDocumento(l.tipo),
-        ),
-    );
+    b.addEventListener('click', () => void acoesDetalhe.carregar(l.tipo));
     acao = b;
-  } else {
-    const seta = icone(...ICONES.setaDireita);
-    seta.classList.add('docs-linha__seta');
-    abrir.append(seta);
+  } else if (ocupado) {
+    // Trocar arquivo pelo detalhe: o andamento fica na coluna.
+    acao = el('span', 'docs-linha__progresso-texto', 'Carregando...');
+    acao.setAttribute('role', 'status');
   }
   const erro = erroDocumentos.get(l.tipo);
   const li = el(
@@ -4476,6 +4552,15 @@ function linhaDocumento(l: LinhaDocumento): HTMLElement {
     erro !== undefined && avisoErroDocumento(l.tipo, l.nome, erro),
   );
   li.dataset.tipo = l.tipo;
+  // A coluna inteira abre o detalhe (o botão, a ação e o aviso cuidam de si).
+  li.addEventListener('click', (ev) => {
+    if (
+      ev.target instanceof Element &&
+      ev.target.closest('button, a, input, .docs-linha__erro')
+    )
+      return;
+    abrirDetalheArquivo(l.tipo, abrir);
+  });
   return li;
 }
 
@@ -4484,7 +4569,7 @@ function linhaDocumento(l: LinhaDocumento): HTMLElement {
  * estado de antes da tentativa; ele só volta numa nova tentativa.
  */
 function avisoErroDocumento(
-  tipo: TipoDocumento,
+  tipo: TipoArquivo,
   nome: string,
   erro: string,
 ): HTMLElement {
@@ -4500,8 +4585,10 @@ function avisoErroDocumento(
       linha?.querySelector<HTMLElement>('.docs-linha__abrir')
     )?.focus();
     // A recusa some no processo principal; o aviso de mudança redesenha.
-    window.psApi
-      .descartarRecusa(tipo)
+    (tipo === 'cadastro'
+      ? window.psApi.descartarRecusaCadastro()
+      : window.psApi.descartarRecusa(tipo)
+    )
       .then(atualizarDocumentos)
       .catch((e: unknown) => console.error(e));
   });
@@ -4532,7 +4619,8 @@ function desenharListaDocumentos(e: EstadoDocumentos): void {
         ? `[data-tipo="${tipo}"] [data-foco="acao"]`
         : `[data-tipo="${tipo}"] .docs-linha__abrir`;
   }
-  listaDocumentos.replaceChildren(...linhasDocumentos(e).map(linhaDocumento));
+  listaDocumentos.replaceChildren(...linhasArquivos(e).map(linhaDocumento));
+  atualizarDetalhe();
   if (foco) {
     const alvo =
       listaDocumentos.querySelector<HTMLElement>(foco) ??
@@ -4543,18 +4631,23 @@ function desenharListaDocumentos(e: EstadoDocumentos): void {
   }
 }
 
+/** Lê a situação dos documentos e redesenha o cartão, o detalhe e o painel. */
+async function recarregarDocumentos(): Promise<void> {
+  try {
+    const e = await window.psApi.documentos();
+    estadoDocumentos = e;
+    codigoCasa.atualizarDocumentos(e);
+    desenharListaDocumentos(e);
+    atualizarAreaDocumentos(e);
+    // As decisões lembradas marcam os CFOPs manuais no resumo do painel.
+    painel.atualizarFerramentas();
+  } catch (erro) {
+    console.error(erro);
+  }
+}
+
 function atualizarDocumentos(): void {
-  window.psApi
-    .documentos()
-    .then((e) => {
-      estadoDocumentos = e;
-      codigoCasa.atualizarDocumentos(e);
-      desenharListaDocumentos(e);
-      atualizarAreaDocumentos(e);
-      // As decisões lembradas marcam os CFOPs manuais no resumo do painel.
-      painel.atualizarFerramentas();
-    })
-    .catch((erro: unknown) => console.error(erro));
+  void recarregarDocumentos();
 }
 btnDocumentos.addEventListener('click', () => abrirAreaDocumentos());
 window.psApi.aoProgressoDocumento((p) => {
@@ -4593,20 +4686,36 @@ async function perguntarColunaCasa(): Promise<void> {
       colunaCodigoCasaPerguntada: true,
     });
     if (r !== 'sim') return;
-    const nova = structuredClone(perfis.config);
-    const colunas = nova.colunas.filter((c) => c.id !== ID_CODIGO_CASA);
-    const i = colunas.findIndex((c) => c.id === 'descricao');
-    colunas.splice(i < 0 ? colunas.length : i + 1, 0, {
-      id: ID_CODIGO_CASA,
-      visivel: true,
-    });
-    nova.colunas = colunas;
-    const g = aoGravar(await window.psApi.gravarConfigConferencia(nova));
-    if (g.status === 'ok')
-      mostrarSucesso(`Coluna Código da casa no perfil ${g.estado.nomeAtivo}`);
+    await ligarColunaCasa();
   } catch (erro) {
     console.error(erro);
   }
+}
+
+/** A coluna Código da casa está à mostra no perfil ativo. */
+function colunaCasaLigada(): boolean {
+  return configAtual.colunas.some((c) => c.id === ID_CODIGO_CASA && c.visivel);
+}
+
+/**
+ * Liga a coluna Código da casa no perfil ativo, logo depois da Descrição (a
+ * pergunta do primeiro cadastro, o detalhe do cadastro e o painel).
+ */
+async function ligarColunaCasa(): Promise<void> {
+  const perfis = perfisAtual ?? (await window.psApi.perfis());
+  const nova = structuredClone(perfis.config);
+  const colunas = nova.colunas.filter((c) => c.id !== ID_CODIGO_CASA);
+  const i = colunas.findIndex((c) => c.id === 'descricao');
+  colunas.splice(i < 0 ? colunas.length : i + 1, 0, {
+    id: ID_CODIGO_CASA,
+    visivel: true,
+  });
+  nova.colunas = colunas;
+  const g = aoGravar(await window.psApi.gravarConfigConferencia(nova));
+  if (g.status === 'ok')
+    mostrarSucesso(`Coluna Código da casa no perfil ${g.estado.nomeAtivo}`);
+  painel.atualizarFerramentas();
+  atualizarDetalhe();
 }
 aoCarregarCadastro(() => void perguntarColunaCasa());
 
