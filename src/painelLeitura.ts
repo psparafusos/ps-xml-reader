@@ -44,8 +44,12 @@ export interface EstadoLeitura {
    * botão fica apagado e o clique mostra o motivo num diálogo do app.
    */
   folhasSemEfeito: Partial<Record<ArranjoFolhas, string>>;
-  /** Nome (em negrito) e as linhas do cartão Arquivo; null: sem cartão. */
-  arquivo: { nome: string; linhas: string[] } | null;
+  /**
+   * Nome (em negrito) e as linhas do cartão Arquivo; null: sem cartão.
+   * `origem`: de onde vem o XML mostrado, numa linha embaixo do cartão (no
+   * .psxml, o XML original guardado nele); sem ela, nada.
+   */
+  arquivo: { nome: string; linhas: string[]; origem?: string } | null;
   /**
    * Nota de outra empresa (aviso) ou emitida pela loja (informação): cartão
    * no alto do painel, que abre o detalhe ao clicar. null: sem cartão.
@@ -282,6 +286,7 @@ export function criarPainelLeitura(
             el('strong', 'leitura__arquivo-nome', e.arquivo.nome),
             ...e.arquivo.linhas.map((l) => el('span', '', l)),
           ),
+          e.arquivo.origem ? origemEl(e.arquivo.origem) : null,
         )
       : null;
 
@@ -327,6 +332,13 @@ export function criarPainelLeitura(
       modo,
       ...(sinalDestino ? [sinalDestino] : []),
     );
+  }
+
+  /** A linha de onde vem o XML mostrado, embaixo do cartão Arquivo. */
+  function origemEl(texto: string): HTMLElement {
+    const p = el('p', 'leitura__origem', texto);
+    p.id = 'leitura-origem';
+    return p;
   }
 
   /**

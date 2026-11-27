@@ -346,12 +346,16 @@
 
   /* ---------- busca ---------- */
 
-  .formato-original__achado {
+  /* Achado da busca: o campo, o cabeçalho ou a célula inteira. Pela área do
+     conteúdo, para valer também sobre o fundo do cabeçalho das subseções;
+     o contorno fica por dentro, para não ser cortado pela rolagem. */
+  .formato-original__conteudo .formato-original__achado {
     background: var(--cor-destaque-suave);
   }
 
-  .formato-original__achado--atual {
+  .formato-original__conteudo .formato-original__achado--atual {
     outline: var(--borda-forte) solid var(--ps-amarelo);
+    outline-offset: calc(-1 * var(--borda-forte));
     background: var(--cor-destaque-suave);
   }
 }

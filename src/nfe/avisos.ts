@@ -191,6 +191,20 @@ export interface Conferido {
   modificado: string;
 }
 
+/**
+ * Botão do aviso "Nota já conferida" (pop-up e painel da Conferência) que
+ * abre o .psxml achado numa janela nova.
+ */
+export const BOTAO_ABRIR_CONFERIDO = 'Abrir a conferência salva (.psxml)';
+
+/**
+ * Botão do pop-up "Nota já conferida" que fecha o aviso e fica no arquivo
+ * aberto: o XML da nota ou, quando o aberto já é uma cópia editada, ela.
+ */
+export function botaoFicarConferido(copiaEditada: boolean): string {
+  return copiaEditada ? 'Ficar nesta conferência' : 'Ficar neste XML';
+}
+
 export type Aviso =
   | ({ tipo: 'qtd' } & DivergenciaQtd)
   | ({ tipo: 'total' } & DiferencaTotal)

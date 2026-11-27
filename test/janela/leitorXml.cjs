@@ -156,9 +156,15 @@ async function casosLeitorXml(c) {
 
       // Busca na Árvore: 2 elementos <cliente>.
       await buscarPor('cliente');
-      await aguardarContador('/^1 de 2$/', 'contador 1 de 2 na árvore');
+      await aguardarContador(
+        '/^1 de 2 elementos$/',
+        'contador 1 de 2 elementos na árvore',
+      );
       await clicarBotao('Próximo');
-      await aguardarContador('/^2 de 2$/', 'contador 2 de 2 na árvore');
+      await aguardarContador(
+        '/^2 de 2 elementos$/',
+        'contador 2 de 2 elementos na árvore',
+      );
       confere(
         (await texto('.leitor-xml__no--achado')).includes('<cliente id="C2">'),
         'linha do achado atual na árvore',
@@ -191,7 +197,7 @@ async function casosLeitorXml(c) {
         'texto bruto com entidades',
       );
       // "cliente" no texto: 2 aberturas e 2 fechamentos; o atual segue o C2.
-      await aguardarContador('/^3 de 4$/', 'contador 3 de 4 no texto');
+      await aguardarContador('/^3 de 4 no texto$/', 'contador 3 de 4 no texto');
       confere(
         (await texto('.leitor-xml__linha--achado')).includes(
           '<cliente id="C2">',
@@ -199,9 +205,12 @@ async function casosLeitorXml(c) {
         'linha do achado atual no texto',
       );
       await clicarBotao('Anterior');
-      await aguardarContador('/^2 de 4$/', 'Anterior no texto');
+      await aguardarContador('/^2 de 4 no texto$/', 'Anterior no texto');
       await buscarPor('inventada');
-      await aguardarContador('/^1 de 1$/', 'busca sem diferenciar maiúsculas');
+      await aguardarContador(
+        '/^1 de 1 no texto$/',
+        'busca sem diferenciar maiúsculas',
+      );
       confere(
         (await texto('.lx-achado--atual')) === 'Inventada',
         'destaque do achado atual',

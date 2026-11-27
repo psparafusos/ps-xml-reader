@@ -36,6 +36,7 @@ import {
 import { montarCopia } from './nfe/copia';
 import {
   AVISO_COPIA_IMPORTACAO,
+  MOTIVO_SEM_DANFE_IMPORTACAO,
   montarImportacao,
   planejarImportacao,
   SUFIXO_IMPORTACAO,
@@ -75,6 +76,8 @@ import type { Anotacoes, Endereco, Item, Nota } from './nfe/tipos';
 import * as f from './nfe/formato';
 import {
   avisosDaNota,
+  BOTAO_ABRIR_CONFERIDO,
+  botaoFicarConferido,
   DIAS_AVISO_VENCIMENTO_PADRAO,
   DIAS_NOTA_ANTIGA_PADRAO,
   ID_QTD_RECEBIDA,
@@ -156,7 +159,11 @@ import {
   type ArranjoFolhas,
 } from './nfe/folhasDanfe';
 import { desenharMiniatura } from './miniaturaFolha';
-import { criarPainelLeitura, type ModoLeitura } from './painelLeitura';
+import {
+  criarPainelLeitura,
+  type EstadoLeitura,
+  type ModoLeitura,
+} from './painelLeitura';
 import './rolagemPagina';
 import { criarRolagemArea } from './rolagemArea';
 import {
@@ -1945,7 +1952,7 @@ function textoFolhas(): string {
 }
 
 /** O cartão Arquivo do painel Leitura: nome, tipo e versão, tamanho, emissão. */
-function cartaoArquivo(): { nome: string; linhas: string[] } | null {
+function cartaoArquivo(): EstadoLeitura['arquivo'] {
   if (generico && documentoFiscal) {
     const lido = arquivoXml();
     const r = documentoFiscal.resumo;
@@ -1986,8 +1993,13 @@ function cartaoArquivo(): { nome: string; linhas: string[] } | null {
       `${tipo} · ${tamanho}`,
       [emissao, folhas].filter(Boolean).join(' · '),
     ].filter(Boolean),
+    ...(aberto.lido.copiaEditada ? { origem: ORIGEM_XML_PSXML } : {}),
   };
 }
+
+/** Linha do painel Leitura no .psxml: a aba XML mostra o XML original. */
+const ORIGEM_XML_PSXML =
+  'XML original do fornecedor, guardado nesta conferência';
 
 /**
  * Documento novo na janela (ou a volta para a tela inicial): a aba XML lê de
@@ -2182,7 +2194,7 @@ async function avisarIndisponivel(
 function escolherModoXml(modo: ModoLeitura): void {
   if (modo === 'documento') {
     if (semDocumento !== null) {
-      void avisarIndisponivel(AVISO_SEM_DOCUMENTO.titulo, semDocumento);
+      void avisarIndisponivel(TITULO_SEM_DOCUMENTO, semDocumento);
       return;
     }
     if (generico) mostrarDocumentoFiscal();
@@ -2515,36 +2527,35 @@ function preencherBarra(n: Nota): void {
 }
 
 /**
- * O DANFE só sai do XML original da NF-e: na cópia editada, numa NF-e sem
- * DANFE no PS Reader (outro modelo, tipo de emissão fora da NF-e) e num XML
- * que não é nota, o botão do painel Leitura fica apagado (aria-disabled, não
- * disabled), com o motivo embaixo; clicar nele mostra o motivo num diálogo
- * do app, sem dica ao passar o mouse.
+ * O DANFE sai do XML original da NF-e: no .xml, dele mesmo; na cópia editada
+ * (.psxml), do XML original guardado dentro dela, sem nada das anotações, da
+ * ordem ou das colunas. Na cópia de importação (alterada de propósito para o
+ * sistema de gestão), numa NF-e sem DANFE no PS Reader (outro modelo, tipo de
+ * emissão fora da NF-e) e num XML que não é nota, o botão do painel Leitura
+ * fica apagado (aria-disabled, não disabled), com o motivo embaixo; clicar
+ * nele mostra o motivo num diálogo do app, sem dica ao passar o mouse.
  */
 function atualizarSeletorDanfe(): void {
   // XML genérico: o motivo vem da leitura (aoLerXml).
   if (generico) return atualizarLeitura();
   if (!aberto) semDocumento = null;
-  else if (aberto.lido.copiaEditada || aberto.lido.copiaImportacao)
-    semDocumento = AVISO_SEM_DOCUMENTO.texto;
+  else if (aberto.lido.copiaImportacao)
+    semDocumento = MOTIVO_SEM_DANFE_IMPORTACAO;
   else semDocumento = lerDadosDanfe(aberto.texto).motivo;
   atualizarLeitura();
 }
 
-/** Diálogo do Documento indisponível; o texto é o da cópia editada aberta. */
-const AVISO_SEM_DOCUMENTO = {
-  titulo: 'Documento indisponível',
-  texto: 'O DANFE só é gerado a partir do XML original da nota.',
-} as const;
+/** Título do diálogo do Documento indisponível (o texto é o motivo). */
+const TITULO_SEM_DOCUMENTO = 'Documento indisponível';
 
 /**
- * Mostra o DANFE. Usa a nota do XML original. Cópia editada não gera DANFE.
- * Modelo diferente de 55 ou tipo de emissão fora da NF-e: não gera, mostra o
- * motivo e fica onde estava.
+ * Mostra o DANFE, montado só com o XML original da nota (de dentro do .psxml,
+ * se for uma cópia editada). Cópia de importação não gera DANFE. Modelo
+ * diferente de 55 ou tipo de emissão fora da NF-e: não gera, mostra o motivo
+ * e fica onde estava.
  */
 function mostrarDanfe(): void {
-  if (!aberto || aberto.lido.copiaEditada || aberto.lido.copiaImportacao)
-    return;
+  if (!aberto || aberto.lido.copiaImportacao) return;
   if (danfeMontado) {
     mostrarTela('documento');
     return;
@@ -2788,8 +2799,12 @@ async function avisarAoAbrir(): Promise<void> {
         titulo,
         texto: detalhe,
         botoes: [
-          { rotulo: 'Abrir em nova janela', valor: 'abrir' },
-          { rotulo: 'Continuar nesta nota', valor: 'ok', principal: true },
+          { rotulo: BOTAO_ABRIR_CONFERIDO, valor: 'abrir' },
+          {
+            rotulo: botaoFicarConferido(aberto?.lido.copiaEditada === true),
+            valor: 'ok',
+            principal: true,
+          },
         ],
         cancelar: 'ok',
       });

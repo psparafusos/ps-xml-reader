@@ -185,13 +185,20 @@ com a miniatura do ícone dela:
     do emitente; CST de ICMS, IPI, PIS e COFINS). O valor exato fica no .XML.
     No alto, **Buscar** (com Anterior e Próximo; abre o que estiver
     recolhido em volta do achado), **Expandir tudo** e **Recolher tudo**.
+    A busca conta um achado por campo: rótulo, tag e valor do mesmo campo
+    contam uma vez, e o campo inteiro fica destacado (também o cabeçalho de
+    uma seção ou de uma coluna e cada célula de tabela); o contador diz
+    "1 de 2 campos". No .XML, a vista Árvore conta elementos ("1 de 2
+    elementos") e a vista Texto conta cada ocorrência ("1 de 4 no texto").
     Usa a mesma leitura do .XML, no serviço de leitura pesada; acima do
     limite do modo leve (20 MB, sem árvore) ou com mais de 200 mil
     elementos, mostra o aviso e o botão **Ver no .XML**.
     O Documento fica apagado, com o motivo embaixo, num XML que não é
-    documento fiscal conhecido, no `.psxml` ("O DANFE só é gerado a partir
-    do XML original da nota.") e numa NF-e sem DANFE no PS Reader; clicar
-    nele mostra o motivo num diálogo (só OK).
+    documento fiscal conhecido, na cópia de importação ("Cópia alterada
+    para importar no sistema de gestão, não representa a nota. O DANFE só é
+    gerado a partir do XML original da nota.") e numa NF-e sem DANFE no PS
+    Reader; clicar nele mostra o motivo num diálogo (só OK). No `.psxml`, o
+    Documento funciona como no XML (veja abaixo).
   - **Para quem é a nota**: numa NF-e de outra empresa, um cartão de aviso
     (triângulo amarelo) "Nota de outra empresa"; numa nota que a própria
     loja emitiu (o CNPJ do emitente é o da loja), um cartão de informação
@@ -207,7 +214,14 @@ com a miniatura do ícone dela:
   - **Arquivo**: nome, tipo e versão, tamanho, data de emissão e número de
     folhas do DANFE.
 - Num `.psxml`, a aba XML mostra o XML original guardado dentro da cópia
-  (não a cópia inteira).
+  (não a cópia inteira), e o painel Leitura diz isso embaixo do cartão
+  Arquivo ("XML original do fornecedor, guardado nesta conferência"). O
+  **Documento** (DANFE) funciona como na janela do XML, montado só com esse
+  XML original (nada das anotações, da ordem ou das colunas); **Imprimir** e
+  **Salvar PDF** do DANFE também, com o mesmo nome de arquivo
+  (`<FORNECEDOR>_NF<número>_DANFE.pdf`). Se o original não tem DANFE no PS
+  Reader (outro modelo, tipo de emissão fora da NF-e), vale o motivo que o
+  XML daria.
 - **Imprimir** e **Salvar** valem no DANFE e na Conferência; no Formato
   original e no .XML ficam apagados.
 - Arrastar um arquivo para a janela funciona em qualquer aba e modo, com as
@@ -714,7 +728,9 @@ sempre na ordem do XML.
   NFC-e) fica sem DANFE, com o motivo na tela; a NFC-e (modelo 65) tem o
   DANFE NFC-e (veja Documentos fiscais). Nesses casos a conferência continua
   funcionando.
-- O DANFE só é gerado de um XML original, nunca de um `.psxml`.
+- O DANFE sai sempre do XML original da nota: do próprio XML ou do original
+  guardado dentro do `.psxml`, sem as anotações. A cópia de importação, que
+  é alterada de propósito para o sistema de gestão, não gera DANFE.
 
 O app nunca grava em uma NF-e original (raiz `nfeProc` ou `NFe`): qualquer
 gravação cujo destino seja o próprio XML aberto é recusada. Uma cópia editada
@@ -844,7 +860,11 @@ modo DANFE.
   verificação não roda.
 - **Nota já conferida**: há um `.psxml` com a mesma chave de acesso na pasta
   de destino em uso. Avisa no painel e num pop-up ao abrir, com o nome do
-  arquivo, a data de modificação e **Abrir em nova janela**. O app lê só os
+  arquivo e a data de modificação. **Abrir a conferência salva (.psxml)**
+  abre esse arquivo numa janela nova, na Conferência (a aba XML dela mostra
+  o mesmo XML original, com o DANFE); no pop-up, **Ficar neste XML** (ou
+  **Ficar nesta conferência**, quando o aberto já é um `.psxml`) fecha o
+  aviso e fica no arquivo aberto. O app lê só os
   nomes da pasta e abre apenas os `.psxml` com `_NF<número>` no nome (como o
   Salvar grava); a chave confirma. O próprio arquivo aberto não conta, e uma
   cópia salva com nome livre, sem `_NF<número>`, não é encontrada.

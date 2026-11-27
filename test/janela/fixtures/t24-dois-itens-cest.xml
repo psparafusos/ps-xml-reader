@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- T24: dois itens com código especificador da substituição tributária,
+     para o DANFE da cópia editada (.psxml) igual ao do XML e para a busca
+     (um achado por campo no Formato original, por elemento na Árvore e por
+     ocorrência no Texto). NF-e INVENTADA para os testes (dados fictícios,
+     sem valor fiscal). O nome da tag não aparece neste comentário: a busca
+     no texto conta só as quatro marcações dos dois itens. -->
+<nfeProc xmlns="http://www.portalfiscal.inf.br/nfe" versao="4.00">
+  <NFe>
+    <infNFe Id="NFe35261100000000000000550010000000241000000240" versao="4.00">
+      <ide><cUF>35</cUF><cNF>00000024</cNF><natOp>Venda de teste</natOp><mod>55</mod><serie>1</serie><nNF>24</nNF><dhEmi>2026-11-25T10:00:00-03:00</dhEmi><tpNF>1</tpNF><tpEmis>1</tpEmis><tpAmb>2</tpAmb></ide>
+      <emit><CNPJ>00000000000000</CNPJ><xNome>Comercial Ficticia de Teste</xNome><xFant>FICTICIA</xFant><enderEmit><xLgr>Rua de Teste</xLgr><nro>24</nro><xBairro>Centro</xBairro><xMun>Cidade Teste</xMun><UF>SP</UF><CEP>00000000</CEP></enderEmit><IE>000000000</IE></emit>
+      <dest><CNPJ>12345678000195</CNPJ><xNome>Destinatario Inventado</xNome><enderDest><xLgr>Rua Destino</xLgr><nro>2</nro><xBairro>Centro</xBairro><xMun>Cidade Teste</xMun><UF>SE</UF><CEP>00000000</CEP></enderDest><IE>000000000</IE></dest>
+      <det nItem="1">
+        <prod><cProd>T24A</cProd><cEAN>SEM GTIN</cEAN><xProd>PARAFUSO SEXTAVADO INVENTADO M8</xProd><NCM>73181500</NCM><CEST>1000600</CEST><CFOP>6403</CFOP><uCom>UN</uCom><qCom>10.0000</qCom><vUnCom>1.50</vUnCom><vProd>15.00</vProd><cEANTrib>SEM GTIN</cEANTrib><uTrib>UN</uTrib><qTrib>10.0000</qTrib><vUnTrib>1.50</vUnTrib><indTot>1</indTot></prod>
+        <imposto><ICMS><ICMS00><orig>0</orig><CST>00</CST><modBC>3</modBC><vBC>15.00</vBC><pICMS>7.00</pICMS><vICMS>1.05</vICMS></ICMS00></ICMS></imposto>
+      </det>
+      <det nItem="2">
+        <prod><cProd>T24B</cProd><cEAN>SEM GTIN</cEAN><xProd>PORCA SEXTAVADA INVENTADA M8</xProd><NCM>73181600</NCM><CEST>1000700</CEST><CFOP>6403</CFOP><uCom>UN</uCom><qCom>10.0000</qCom><vUnCom>0.50</vUnCom><vProd>5.00</vProd><cEANTrib>SEM GTIN</cEANTrib><uTrib>UN</uTrib><qTrib>10.0000</qTrib><vUnTrib>0.50</vUnTrib><indTot>1</indTot></prod>
+        <imposto><ICMS><ICMS00><orig>0</orig><CST>00</CST><modBC>3</modBC><vBC>5.00</vBC><pICMS>7.00</pICMS><vICMS>0.35</vICMS></ICMS00></ICMS></imposto>
+      </det>
+      <total><ICMSTot><vBC>20.00</vBC><vICMS>1.40</vICMS><vBCST>0.00</vBCST><vST>0.00</vST><vProd>20.00</vProd><vFrete>0.00</vFrete><vSeg>0.00</vSeg><vDesc>0.00</vDesc><vIPI>0.00</vIPI><vOutro>0.00</vOutro><vNF>20.00</vNF></ICMSTot></total>
+      <transp><modFrete>9</modFrete></transp>
+      <infAdic><infCpl>PEDIDO INVENTADO 240</infCpl></infAdic>
+    </infNFe>
+  </NFe>
+  <protNFe versao="4.00"><infProt><tpAmb>2</tpAmb><chNFe>35261100000000000000550010000000241000000240</chNFe><dhRecbto>2026-11-25T10:01:00-03:00</dhRecbto><nProt>000000000000024</nProt><cStat>100</cStat><xMotivo>Autorizado o uso da NF-e</xMotivo></infProt></protNFe>
+</nfeProc>

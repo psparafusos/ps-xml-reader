@@ -6,7 +6,7 @@
 // com textContent.
 
 import { carregarXml, leituraXml } from '../leitorXml/tela';
-import { AVISO_PROFUNDIDADE } from '../leitorXml/formato';
+import { AVISO_PROFUNDIDADE, textoContador } from '../leitorXml/formato';
 import { MENSAGEM_ARVORE_DESLIGADA } from '../xml/limites';
 import {
   montarFormato,
@@ -422,6 +422,39 @@ function desenharAteOsAchados(termo: string): void {
   }
 }
 
+/**
+ * O que a busca conta como um achado, cada um uma vez e destacado inteiro:
+ * o campo (rótulo, etiqueta da tag, valor e significado), o cabeçalho de uma
+ * seção, o cabeçalho de uma coluna e a célula de uma linha de tabela. A
+ * célula que guarda o detalhe da linha não conta: ela só contém outros
+ * campos, que contam cada um por si.
+ */
+const SELETOR_ACHAVEL = [
+  '.formato-original__campo-par',
+  '.formato-original__cabecalho',
+  '.formato-original__tabela th:not(.formato-original__abrir-col)',
+  'tr.formato-original__linha > td:not(.formato-original__abrir-col)',
+].join(', ');
+
+/**
+ * Os pedaços de texto de um achado, cada um procurado à parte (o rótulo
+ * "Valor" e a tag "vProd" juntos não acham "orv"). No valor do campo, o
+ * texto fica separado do significado.
+ */
+function textosDoAchavel(e: HTMLElement): string[] {
+  if (e.matches('td')) return [e.textContent ?? ''];
+  const partes: string[] = [];
+  for (const p of e.querySelectorAll<HTMLElement>(
+    '.formato-original__rotulo-texto, .formato-original__tag, .formato-original__titulo, .formato-original__atributo, .formato-original__sentido',
+  ))
+    partes.push(p.textContent ?? '');
+  const valor = e.querySelector('.formato-original__valor');
+  if (valor)
+    for (const n of valor.childNodes)
+      if (n.nodeType === Node.TEXT_NODE) partes.push(n.textContent ?? '');
+  return partes;
+}
+
 function buscar(): void {
   limparAchados();
   const termo = normalizar(campoBusca.value.trim());
@@ -430,13 +463,11 @@ function buscar(): void {
     return;
   }
   desenharAteOsAchados(termo);
-  for (const e of conteudo.querySelectorAll<HTMLElement>(
-    '.formato-original__valor, .formato-original__rotulo-texto, .formato-original__tag, .formato-original__titulo, td:not(.formato-original__abrir-col)',
-  ))
-    if (normalizar(e.textContent ?? '').includes(termo)) achados.push(e);
+  for (const e of conteudo.querySelectorAll<HTMLElement>(SELETOR_ACHAVEL))
+    if (textosDoAchavel(e).some((t) => normalizar(t).includes(termo)))
+      achados.push(e);
   for (const e of achados) e.classList.add('formato-original__achado');
-  contador.textContent =
-    achados.length === 0 ? 'Nenhum resultado' : `1 de ${achados.length}`;
+  contador.textContent = textoContador(0, achados.length, false, 'campo');
   if (achados.length) irPara(0);
 }
 
@@ -459,7 +490,7 @@ function irPara(i: number): void {
       if (b) abrirDetalhe(b, p, true);
     }
   }
-  contador.textContent = `${atual + 1} de ${achados.length}`;
+  contador.textContent = textoContador(atual, achados.length, false, 'campo');
   e.scrollIntoView({ block: 'center' });
 }
 

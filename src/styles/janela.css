@@ -971,6 +971,16 @@
     overflow-wrap: anywhere;
   }
 
+  /* De onde vem o XML mostrado (no .psxml, o original guardado nele):
+     explicação da tela, não dado; não seleciona. */
+  .leitura__origem {
+    margin: var(--esp-2) 0 0;
+    color: var(--cor-texto);
+    font-size: var(--fs-sm);
+    line-height: var(--altura-linha);
+    user-select: none;
+  }
+
   /* Recolhido: o ícone do modo de leitura, no traço do desenho de 40. */
   .leitura__modo-trilho .icone {
     width: 20px;

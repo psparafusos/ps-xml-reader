@@ -277,8 +277,16 @@ describe('textos da barra', () => {
     );
     assert.equal(avisoControles(0), null);
     assert.match(avisoControles(3) ?? '', /3 caracteres de controle/);
-    assert.equal(textoContador(1, 5, false), '2 de 5');
-    assert.equal(textoContador(0, 0, false), 'Nada encontrado');
-    assert.equal(textoContador(0, 10000, true), '1 de mais de 10.000');
+    assert.equal(textoContador(1, 5, false, 'elemento'), '2 de 5 elementos');
+    assert.equal(textoContador(0, 1, false, 'elemento'), '1 de 1 elemento');
+    assert.equal(textoContador(0, 2, false, 'campo'), '1 de 2 campos');
+    assert.equal(textoContador(0, 1, false, 'campo'), '1 de 1 campo');
+    assert.equal(textoContador(0, 4, false, 'texto'), '1 de 4 no texto');
+    assert.equal(textoContador(0, 1, false, 'texto'), '1 de 1 no texto');
+    assert.equal(textoContador(0, 0, false, 'campo'), 'Nada encontrado');
+    assert.equal(
+      textoContador(0, 10000, true, 'elemento'),
+      '1 de mais de 10.000 elementos',
+    );
   });
 });

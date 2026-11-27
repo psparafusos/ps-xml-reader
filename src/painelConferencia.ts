@@ -10,7 +10,7 @@
 
 import { botao, el, icone, iconeSinal } from './dom';
 import { criarIndicador, type Indicador } from './indicador';
-import type { Conferido } from './nfe/avisos';
+import { BOTAO_ABRIR_CONFERIDO, type Conferido } from './nfe/avisos';
 import {
   painelCabeAoLado,
   type NivelVerificacao,
@@ -238,7 +238,7 @@ export function criarPainel(
       const b = botao(
         'botao botao--claro botao--pequeno conferencia__abrir',
         icone(...ICONES.externo),
-        el('span', '', 'Abrir em nova janela'),
+        el('span', '', BOTAO_ABRIR_CONFERIDO),
       );
       b.addEventListener('click', () => acoes.abrirConferido(c));
       detalhe.append(b);

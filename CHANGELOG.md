@@ -6,6 +6,22 @@ de commit (`git log`).
 
 ## Não lançada
 
+- **DANFE na conferência salva (.psxml)**: na aba XML de um `.psxml`, o
+  **Documento** (DANFE) funciona como na janela do XML, montado só com o XML
+  original guardado na conferência (nada das anotações, da ordem ou das
+  colunas), com **Imprimir** e **Salvar PDF** e o mesmo nome de arquivo do
+  DANFE do XML. Antes, a mesma nota mostrava o DANFE numa janela e não na
+  outra. A cópia de importação continua sem DANFE, com o motivo. O painel
+  Leitura do `.psxml` diz "XML original do fornecedor, guardado nesta
+  conferência".
+- **Nota já conferida**: os botões dizem o que abrem, **Abrir a conferência
+  salva (.psxml)** e **Ficar neste XML**.
+- **Busca**: no Formato original, um achado por campo (rótulo, tag e valor
+  do mesmo campo contam uma vez, com o campo inteiro destacado); a célula que
+  guarda o detalhe do item não conta mais, e nenhum achado leva a um bloco
+  sem destaque. O contador diz o que conta: "1 de 2 campos" no Formato
+  original, "1 de 2 elementos" na Árvore e "1 de 4 no texto" no Texto do
+  .XML.
 - **Empresa de qualquer UF**: a tela de boas-vindas e a seção **Empresa**
   das Configurações pedem a UF da empresa (obrigatória, com a sugestão da
   UF do destinatário das notas recentes), a atividade (comércio ou

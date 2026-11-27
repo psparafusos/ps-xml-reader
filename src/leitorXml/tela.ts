@@ -429,7 +429,12 @@ areaArvore.addEventListener('keydown', (e) => {
 function atualizarContador(): void {
   const total = busca.achados.length;
   contador.textContent = busca.termo
-    ? textoContador(busca.atual, total, busca.truncado)
+    ? textoContador(
+        busca.atual,
+        total,
+        busca.truncado,
+        vista === 'arvore' ? 'elemento' : 'texto',
+      )
     : '';
   btnAnterior.disabled = total === 0;
   btnProximo.disabled = total === 0;

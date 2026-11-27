@@ -81,17 +81,35 @@ export function mensagemErroXml(erro: ErroXml): string {
 export const COMPLEMENTO_ERRO_ARVORE =
   'A Árvore mostra o que foi lido até o erro.';
 
-/** Contador da busca: "2 de 5", "Nada encontrado", "1 de mais de 10.000". */
+/**
+ * O que a busca conta, para o contador dizer: campos no Formato original,
+ * elementos na vista Árvore do .XML, ocorrências na vista Texto.
+ */
+export type UnidadeBusca = 'campo' | 'elemento' | 'texto';
+
+/** Fim do contador no singular (total 1) e no plural. */
+const FIM_CONTADOR: Record<UnidadeBusca, [string, string]> = {
+  campo: ['campo', 'campos'],
+  elemento: ['elemento', 'elementos'],
+  texto: ['no texto', 'no texto'],
+};
+
+/**
+ * Contador da busca: "2 de 5 elementos", "1 de 1 campo", "1 de 4 no texto",
+ * "1 de mais de 10.000 elementos", "Nada encontrado".
+ */
 export function textoContador(
   atual: number,
   total: number,
   truncado: boolean,
+  unidade: UnidadeBusca,
 ): string {
   if (total === 0) return 'Nada encontrado';
   const de = truncado
     ? `mais de ${formatarNumero(total)}`
     : formatarNumero(total);
-  return `${formatarNumero(atual + 1)} de ${de}`;
+  const [um, varios] = FIM_CONTADOR[unidade];
+  return `${formatarNumero(atual + 1)} de ${de} ${total === 1 && !truncado ? um : varios}`;
 }
 
 /** "3.456 linhas" */

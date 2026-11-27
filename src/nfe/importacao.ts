@@ -47,6 +47,13 @@ const RE_MARCA =
 export const AVISO_COPIA_IMPORTACAO =
   'Esta é uma cópia gerada pelo PS Reader para importar no sistema de gestão, não a nota original. Para o DANFE e para guardar, use o XML original da nota.';
 
+/**
+ * Por que a cópia de importação não gera DANFE (painel Leitura e diálogo do
+ * Documento): ela é alterada de propósito para o sistema de gestão.
+ */
+export const MOTIVO_SEM_DANFE_IMPORTACAO =
+  'Cópia alterada para importar no sistema de gestão, não representa a nota. O DANFE só é gerado a partir do XML original da nota.';
+
 /** O texto é uma cópia de importação gerada pelo app (tem a marca no topo). */
 export function ehCopiaImportacao(texto: string): boolean {
   return RE_MARCA.test(texto.slice(0, 1000));

@@ -27,7 +27,9 @@
 // com capturas em 1366 e 1920), o modo Documento com os documentos fiscais
 // que não são NF-e de produto (documentos.cjs, com o CT-e e a NFS-e sem nome
 // de município), o DANFE da NF-e emitida em contingência (contingencia.cjs,
-// um por tipo de emissão, com capturas em 1366 e 1920), as colunas
+// um por tipo de emissão, com capturas em 1366 e 1920), o DANFE da
+// conferência salva (.psxml) igual ao do XML e a busca nos três modos
+// (danfePsxml.cjs, t24), as colunas
 // fiscais da Conferência (colunasFiscais.cjs, com capturas em 1366 e
 // 1920) e a área do documento com zoom, rolagem e o cartão de destino
 // (zoomRolagem.cjs, t22 e t23). Com
@@ -56,6 +58,7 @@ const { casosDanfeHtml } = require('./danfeHtml.cjs');
 const { casosZoomRolagem } = require('./zoomRolagem.cjs');
 const { casosImagensReadme, perfisReadme } = require('./imagensReadme.cjs');
 const { casosContingencia } = require('./contingencia.cjs');
+const { casosDanfePsxml } = require('./danfePsxml.cjs');
 const { casosCatalogo } = require('./catalogo.cjs');
 
 const RAIZ = path.resolve(__dirname, '..', '..');
@@ -1653,7 +1656,7 @@ async function principal() {
   );
 
   await caso(
-    '.psxml: a aba XML mostra o XML original guardado na cópia, com o DANFE indisponível',
+    '.psxml: a aba XML mostra o XML original guardado na cópia, com o DANFE e a linha de onde ele vem',
     async () => {
       const copiaEditada = path.join(notas, 't4-copia-original.psxml');
       fs.copyFileSync(
@@ -1661,11 +1664,23 @@ async function principal() {
         copiaEditada,
       );
       await abrirNota(copiaEditada, 'nota');
+      // Como no XML: a aba XML começa no Documento (o DANFE do original).
       await avaliar(`document.getElementById('btn-aba-xml').click()`);
+      await aguardar(
+        `(() => { const d = document.getElementById('danfe'); return !!d && !d.hidden && d.querySelectorAll('.folha').length > 0; })()`,
+        30000,
+        'a aba XML do .psxml não abriu no DANFE',
+      );
+      const danfe = await avaliar(`document.getElementById('danfe').innerText`);
+      confere(
+        danfe.includes('PARAFUSO INVENTADO T12') && !danfe.includes('onerror'),
+        'o DANFE do .psxml não é o do XML original',
+      );
+      await avaliar(`document.getElementById('btn-modo-formato').click()`);
       await aguardar(
         `(() => { const f = document.getElementById('formato-original'); return !!f && !f.hidden && f.innerText.includes('Itens'); })()`,
         30000,
-        'a aba XML do .psxml não abriu no Formato original',
+        'o Formato original do .psxml não abriu',
       );
       await avaliar(`document.getElementById('btn-modo-xml').click()`);
       await aguardar(
@@ -1676,7 +1691,8 @@ async function principal() {
       const v = await avaliar(`(() => ({
         texto: document.querySelector('.leitor-xml__vista--arvore').innerText,
         danfe: document.getElementById('btn-modo-documento').getAttribute('aria-disabled'),
-        aviso: document.getElementById('leitura-aviso-documento')?.textContent,
+        aviso: document.getElementById('leitura-aviso-documento')?.textContent ?? null,
+        origem: document.getElementById('leitura-origem')?.textContent ?? null,
       }))()`);
       confere(/nfeProc|<NFe/.test(v.texto), 'o original não aparece');
       confere(
@@ -1684,9 +1700,12 @@ async function principal() {
         'apareceu a cópia inteira, e não o original',
       );
       confere(
-        v.danfe === 'true' &&
-          v.aviso === 'O DANFE só é gerado a partir do XML original da nota.',
-        `DANFE: ${JSON.stringify(v)}`,
+        v.danfe === null && v.aviso === null,
+        `o DANFE do .psxml ficou apagado: ${JSON.stringify(v)}`,
+      );
+      confere(
+        v.origem === 'XML original do fornecedor, guardado nesta conferência',
+        `linha de origem: ${v.origem}`,
       );
       await inicio();
     },
@@ -1967,7 +1986,7 @@ async function principal() {
         `(() => { const c = document.getElementById('formato-busca'); c.value = 'Venda de teste'; c.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`,
       );
       await aguardar(
-        `/^1 de \\d+$/.test(document.querySelector('.formato-original__contador').textContent)`,
+        `/^1 de \\d+ campos?$/.test(document.querySelector('.formato-original__contador').textContent)`,
         5000,
         'a busca não achou',
       );
@@ -2062,7 +2081,7 @@ async function principal() {
           visivel: !!caixa && caixa.top >= area.top && caixa.bottom <= area.bottom,
         };
       })()`);
-      confere(r.contador === '1 de 1', `contador: ${r.contador}`);
+      confere(r.contador === '1 de 1 campo', `contador: ${r.contador}`);
       confere(r.achado === 'ALVO-INVENTADO', `achado: ${r.achado}`);
       confere(r.linhaDoAchado === '420', `linha do achado: ${r.linhaDoAchado}`);
       confere(
@@ -2414,14 +2433,21 @@ async function principal() {
   );
 
   await caso(
-    'DANFE com .psxml aberto mostra o diálogo do app, só com OK, e não há caixa preta',
+    'DANFE com a cópia de importação aberta mostra o diálogo do app, só com OK, e não há caixa preta',
     async () => {
-      const copiaEditada = path.join(notas, 't2d-copia-editada.psxml');
-      fs.copyFileSync(
-        path.join(FIXTURES, 't12-anotacao-html.psxml'),
-        copiaEditada,
+      // Cópia de importação inventada: a marca do app no topo de uma NF-e
+      // inventada (como o Gerar XML de importação grava).
+      const copiaImportacao = path.join(notas, 't2d-copia - importacao.xml');
+      fs.writeFileSync(
+        copiaImportacao,
+        fs
+          .readFileSync(path.join(FIXTURES, 't21-st-mudar-decisao.xml'), 'utf8')
+          .replace(
+            /^(<\?xml[^?]*\?>)/,
+            '$1\n<?ps-reader copia="importacao" gerado-em="2026-11-27T10:00:00" aviso="Copia para importacao no sistema de gestao. Nao e a NF-e original."?>',
+          ),
       );
-      await abrirNota(copiaEditada, 'nota');
+      await abrirNota(copiaImportacao, 'nota');
       const antes = await avaliar(`(() => {
         const b = document.getElementById('btn-modo-documento');
         return {
@@ -2450,7 +2476,8 @@ async function principal() {
       })()`);
       confere(d.titulo === 'Documento indisponível', `título: ${d.titulo}`);
       confere(
-        d.texto === 'O DANFE só é gerado a partir do XML original da nota.',
+        d.texto ===
+          'Cópia alterada para importar no sistema de gestão, não representa a nota. O DANFE só é gerado a partir do XML original da nota.',
         `texto: ${d.texto}`,
       );
       confere(
@@ -2678,6 +2705,10 @@ async function principal() {
   // DANFE da NF-e emitida em contingência, um por tipo de emissão
   // (contingencia.cjs, com capturas em 1366 e 1920).
   await casosContingencia(contexto);
+  // DANFE da conferência salva (.psxml) igual ao do XML, o aviso "Nota já
+  // conferida" com os botões que dizem o que abrem e a busca nos três modos
+  // (danfePsxml.cjs, com capturas das duas janelas e da busca).
+  await casosDanfePsxml(contexto);
   // Só com PS_JANELA_DANFE: o HTML do DANFE de cada NF-e inventada, para
   // comparar duas versões do app (danfeHtml.cjs).
   await casosDanfeHtml(contexto);

@@ -817,8 +817,10 @@ async function casosCodigoCasa(ctx) {
       `document.getElementById('painel-leitura')?.textContent ?? ''`,
     );
     confere(
-      leitura.includes('O DANFE só é gerado a partir do XML original da nota.'),
-      'o painel Leitura não diz que a cópia não gera DANFE',
+      leitura.includes(
+        'Cópia alterada para importar no sistema de gestão, não representa a nota.',
+      ),
+      'o painel Leitura não diz que a cópia de importação não gera DANFE',
     );
     await abrirMenu();
     const naCopia = await opcao();
