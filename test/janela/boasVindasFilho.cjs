@@ -192,7 +192,9 @@ async function medirLarguras() {
           janela: window.innerWidth,
           ladoPagina: document.documentElement.scrollWidth <= document.documentElement.clientWidth,
           ladoTela: d.scrollWidth <= d.clientWidth,
-          botaoNaTela: r.right <= window.innerWidth && r.bottom <= window.innerHeight && r.top >= 0,
+          // 1 px de folga: a rolagem é em pixels inteiros e a faixa pode ter
+          // altura fracionada (o botão terminava em 720,25 numa janela de 720).
+          botaoNaTela: r.right <= window.innerWidth + 1 && r.bottom <= window.innerHeight + 1 && r.top >= -1,
         };
       })()`),
     );
