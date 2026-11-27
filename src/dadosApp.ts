@@ -29,7 +29,9 @@ import {
 } from 'node:fs/promises';
 import path from 'node:path';
 import { lerDecisoesCodigoCasa } from './cadastro/codigoCasa';
+import { empresaDaConfig, ROTULO_ATIVIDADE } from './empresa';
 import { lerDecisoes } from './fiscal/entrada';
+import { siglaUf } from './fiscal/uf';
 import { cnpjDaConfig, diasDaConfig } from './nfe/avisos';
 import { validarFerramentasPorPerfil } from './nfe/ferramentasPerfil';
 import {
@@ -58,6 +60,9 @@ export const CHAVES_IMPORTADAS = [
   'perfis',
   'ferramentasPerfis',
   'cnpjEmpresa',
+  'ufEmpresa',
+  'atividadeEmpresa',
+  'fidelizacaoEmpresa',
   'diasAvisoVencimento',
   'diasNotaAntiga',
 ] as const;
@@ -192,7 +197,7 @@ export async function listarDadosApp(pasta: string): Promise<ItemDadosApp[]> {
   };
   await arquivo(
     ARQ_CONFIG,
-    'Configuração: pasta de destino, CNPJ da empresa, dias dos avisos, notas recentes e posição da janela.',
+    'Configuração: pasta de destino, empresa (CNPJ, UF, atividade e fidelização), dias dos avisos, notas recentes e posição da janela.',
     true,
   );
   // Os perfis moram dentro do config.json: uma linha própria, com o tamanho
@@ -395,6 +400,19 @@ function validarConfigBackup(c: Record<string, unknown>): void {
   }
   if (c.cnpjEmpresa !== undefined && cnpjDaConfig(c.cnpjEmpresa) === null)
     falha('O CNPJ da empresa do backup é inválido.');
+  if (c.ufEmpresa !== undefined && siglaUf(c.ufEmpresa) === null)
+    falha('A UF da empresa do backup é inválida.');
+  if (
+    c.atividadeEmpresa !== undefined &&
+    c.atividadeEmpresa !== 'comercio' &&
+    c.atividadeEmpresa !== 'industria'
+  )
+    falha('A atividade da empresa do backup é inválida.');
+  if (
+    c.fidelizacaoEmpresa !== undefined &&
+    typeof c.fidelizacaoEmpresa !== 'boolean'
+  )
+    falha('A fidelização da empresa do backup é inválida.');
   for (const k of ['diasAvisoVencimento', 'diasNotaAntiga'])
     if (c[k] !== undefined && diasDaConfig(c[k], -1) === -1)
       falha('Os dias dos avisos do backup são inválidos.');
@@ -437,6 +455,7 @@ export const PARTES_BACKUP = [
   'perfis',
   'ferramentas',
   'cnpj',
+  'empresa',
   'diasVencimento',
   'diasAntiga',
   'preferencias',
@@ -448,6 +467,7 @@ export const ROTULO_PARTE: Record<ParteBackup, string> = {
   perfis: 'Perfis de colunas',
   ferramentas: 'Ferramentas por perfil',
   cnpj: 'CNPJ da empresa',
+  empresa: 'UF, atividade e fidelização da empresa',
   diasVencimento: 'Aviso de vencimento (dias)',
   diasAntiga: 'Nota antiga (dias)',
   preferencias: 'Verificação online',
@@ -472,6 +492,7 @@ export function resumoBackup(b: Backup): ResumoBackup {
     perfis: null,
     ferramentas: null,
     cnpj: null,
+    empresa: null,
     diasVencimento: null,
     diasAntiga: null,
     preferencias: null,
@@ -496,6 +517,18 @@ export function resumoBackup(b: Backup): ResumoBackup {
     valor.cnpj = cnpjFormatado(
       cnpjDaConfig(c.cnpjEmpresa) ?? String(c.cnpjEmpresa),
     );
+  if (
+    c.ufEmpresa !== undefined ||
+    c.atividadeEmpresa !== undefined ||
+    c.fidelizacaoEmpresa !== undefined
+  ) {
+    const e = empresaDaConfig(c);
+    valor.empresa = [
+      e.uf ?? 'UF não informada',
+      ROTULO_ATIVIDADE[e.atividade].toLowerCase(),
+      e.fidelizacao ? 'com fidelização' : 'sem fidelização',
+    ].join(', ');
+  }
   if (c.diasAvisoVencimento !== undefined)
     valor.diasVencimento = String(c.diasAvisoVencimento);
   if (c.diasNotaAntiga !== undefined)

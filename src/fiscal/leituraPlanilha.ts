@@ -1,4 +1,4 @@
-// Leitura de um documento de referência (planilha de ST de Sergipe, Apêndice
+// Leitura de um documento de referência (planilha de ST, Apêndice
 // XIV, TIPI) sem gravar nada: o que o arquivo parece, o relatório da leitura,
 // os segmentos não lidos e o documento pronto para gravar. Era o lerSemGravar
 // de src/documentos.ts; aqui é puro (sem Electron, sem disco) e o resultado
@@ -18,7 +18,9 @@ import { prepararDocumento, type DocumentoPreparado } from './base';
 import { lerCombustiveis } from './combustiveis';
 import {
   ErroFormato,
+  MENSAGEM_LEIAUTE_ST,
   MENSAGEM_SEM_APENDICE,
+  mensagemPlanilhaGrande,
   mvasLidasCombustiveis,
   type TipoDocumento,
 } from './documentos';
@@ -62,7 +64,12 @@ function ler(tipo: TipoDocumento, dados: Uint8Array): Leitura {
       // Passou de um limite (bomba de descompactação, célula fora do Excel):
       // recusa com o motivo, sem tentar ler de outro jeito.
       if (erro instanceof LimiteExcedido)
-        return { ...nada('planilha'), erroFormato: erro.message };
+        return {
+          ...nada('planilha'),
+          erroFormato: /descomprimida/.test(erro.message)
+            ? mensagemPlanilhaGrande(erro.message)
+            : erro.message,
+        };
       abas = null;
     }
   }
@@ -92,6 +99,9 @@ function ler(tipo: TipoDocumento, dados: Uint8Array): Leitura {
   if (tipo === 'st') {
     if (!abas) return nada(reconhecido);
     const st = lerTabelaST(abas);
+    // Planilha sem nenhuma aba no leiaute do portal (a do RS): diz o porquê.
+    if (st.linhas.length === 0 && reconhecido === 'planilha')
+      return { ...nada(reconhecido), erroFormato: MENSAGEM_LEIAUTE_ST };
     if (st.linhas.length === 0) return nada(reconhecido);
     return {
       reconhecido,

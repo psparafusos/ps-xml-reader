@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
-import { describe, it } from 'node:test';
-import type { InfoDocumento } from '../src/fiscal/documentos.ts';
+import { before, describe, it } from 'node:test';
+import {
+  definirUfDocumentos,
+  type InfoDocumento,
+} from '../src/fiscal/documentos.ts';
 import type { ResultadoVerificacao } from '../src/fiscal/online.ts';
 import {
   VISUAL_ESTADO,
@@ -60,6 +63,9 @@ function estado(p: Partial<EstadoDocumentos> = {}): EstadoDocumentos {
     ...p,
   };
 }
+
+// O nome da planilha de ST leva a UF da empresa (aqui, Sergipe).
+before(() => definirUfDocumentos('SE'));
 
 describe('estado dos documentos: mapa para ícone e cor', () => {
   it('cada estado usa o ícone de estado do app', () => {

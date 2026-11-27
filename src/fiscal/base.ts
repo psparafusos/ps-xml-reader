@@ -1,5 +1,5 @@
 // Base fiscal normalizada para usar em tempo de execução: a planilha de ST
-// de Sergipe e a TIPI, cada uma importada separadamente pela pessoa, lidas
+// da UF da empresa e a TIPI, cada uma importada separadamente pela pessoa, lidas
 // uma vez e gravadas em JSON numa pasta (no app, a pasta de dados). A
 // análise (fiscal/analise.ts) carrega daí, sem reler o .xlsx nem o texto
 // da TIPI a cada nota.
@@ -42,7 +42,12 @@ import {
   type ServidorDocumento,
   type TipoDocumento,
 } from './documentos';
-import { lerTabelaST, type LinhaST, type TabelaST } from './st';
+import {
+  lerTabelaST,
+  normalizarLinhasST,
+  type LinhaST,
+  type TabelaST,
+} from './st';
 import {
   lerTipi,
   lerTipiPlanilha,
@@ -328,10 +333,11 @@ export function carregarBaseFiscal(pasta: string): BaseFiscal {
   }
   if (info.st) {
     try {
-      st = lerJson(pasta, arqDados('st')) as {
+      const lido = lerJson(pasta, arqDados('st')) as {
         relatorio: TabelaST['relatorio'];
         linhas: LinhaST[];
       };
+      st = { ...lido, linhas: normalizarLinhasST(lido.linhas) };
     } catch {
       info.st = null;
     }

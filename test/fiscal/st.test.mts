@@ -399,7 +399,7 @@ describe('st: busca', () => {
       '4': 0.6387,
       '7': 0.5875,
       '12': 0.5022,
-      '19': 0.3656,
+      interna: 0.3656,
     });
     assert.deepEqual(l.mvaPorAliquota, l.jogosMva[0].porAliquota);
   });
@@ -473,7 +473,7 @@ describe('st: normalização', () => {
       '4': 0.9236,
       '7': 0.8635,
       '12': 0.7633,
-      '19': 0.6003,
+      interna: 0.6003,
     });
   });
 
@@ -483,7 +483,7 @@ describe('st: normalização', () => {
       '4': 0.697,
       '7': 0.6439,
       '12': 0.5556,
-      '19': 0.2904,
+      interna: 0.2904,
     });
     assert.ok(
       tabela.relatorio.problemas.some(
@@ -501,14 +501,14 @@ describe('st: normalização', () => {
       '4': 0.6589,
       '7': 0.607,
       '12': 0.5206,
-      '19': 0.3824,
+      interna: 0.3824,
     });
   });
 
   it('coluna de NCM sem título (HPPC) é deduzida e anotada', () => {
     const l = tabela.linhas.find((x) => x.segmento === 'HPPC')!;
     assert.equal(l.ncm, '33061000');
-    assert.equal(l.mvaPorAliquota['19'], 0.4138);
+    assert.equal(l.mvaPorAliquota.interna, 0.4138);
     const aba = tabela.relatorio.abas.find((a) => a.aba === 'HPPC')!;
     assert.ok(aba.notas.some((n) => /sem título tratada como NCM/.test(n)));
   });
@@ -595,7 +595,8 @@ describe('st: relatório', () => {
       Tintas: [2, 7, 0],
       'Água mineral': [1, 0, 1],
     });
-    assert.equal(tabela.relatorio.totalLinhas, 17);
+    // 17 com NCM e 2 sem (achadas só pelo CEST da nota).
+    assert.equal(tabela.relatorio.totalLinhas, 19);
     assert.equal(tabela.relatorio.versao, '0019');
   });
 

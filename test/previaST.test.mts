@@ -98,7 +98,7 @@ const revenda: DecisaoST = { escolha: null, finalidade: 'revenda' };
 
 describe('prévia: Autopeças e a troca de MVA', () => {
   // A loja não tem índice de fidelização: vale sempre a MVA-ST 1, sem troca.
-  const a = analisarItem(item({}), 'SP', { st });
+  const a = analisarItem(item({}), 'SP', { st }, 'SE');
   const c = a.candidatos[0];
 
   it('mostra só a MVA-ST 1, sem opção de troca', () => {
@@ -120,7 +120,7 @@ describe('prévia: Autopeças e a troca de MVA', () => {
     );
     assert.equal(
       MOTIVO_SEM_FIDELIZACAO,
-      'MVA-ST 1 (regra geral; a loja não tem índice de fidelização)',
+      'MVA-ST 1 (regra geral; a empresa não vende com índice de fidelização)',
     );
   });
 
@@ -169,12 +169,12 @@ describe('prévia: Autopeças e a troca de MVA', () => {
     assert.equal(l.mvaRotulo, 'MVA-ST 1');
     assert.equal(l.mvaTexto, '60,66%');
     assert.equal(l.precisaDeMim, false);
-    assert.match(l.motivo, /a loja não tem índice de fidelização/);
+    assert.match(l.motivo, /a empresa não vende com índice de fidelização/);
   });
 
   it('segmento com um jogo só (Tintas): motivo sem a nota de fidelização', () => {
     const l = previaItem(
-      analisarItem(item({ NCM: '32081010' }), 'SP', { st }),
+      analisarItem(item({ NCM: '32081010' }), 'SP', { st }, 'SE'),
       'SP',
       revenda,
     );
@@ -185,16 +185,20 @@ describe('prévia: Autopeças e a troca de MVA', () => {
 
 describe('prévia: alíquota interna', () => {
   it('linha a 25% + 1%: o texto da planilha', () => {
-    const l = previaItem(analisarItem(item({}), 'SP', { st }), 'SP', revenda);
+    const l = previaItem(
+      analisarItem(item({}), 'SP', { st }, 'SE'),
+      'SP',
+      revenda,
+    );
     assert.equal(l.aliquotaTexto, '25% + 1%');
     assert.equal(l.aliquotaInterna?.aliquota, 25);
-    assert.equal(l.aliquotaInterna?.fecoep, 1);
+    assert.equal(l.aliquotaInterna?.fundo, 1);
     assert.equal(l.aliquotaConfirmar, false);
   });
 
   it('sem ST: "-"', () => {
     const l = previaItem(
-      analisarItem(item({ NCM: '73181500' }), 'SP', { st }),
+      analisarItem(item({ NCM: '73181500' }), 'SP', { st }, 'SE'),
       'SP',
       revenda,
     );
@@ -205,7 +209,11 @@ describe('prévia: alíquota interna', () => {
 
 describe('prévia: protocolo e observações', () => {
   it('fornecedor de estado com protocolo sem ST na nota: observação, CFOP igual', () => {
-    const l = previaItem(analisarItem(item({}), 'BA', { st }), 'BA', revenda);
+    const l = previaItem(
+      analisarItem(item({}), 'BA', { st }, 'SE'),
+      'BA',
+      revenda,
+    );
     assert.equal(l.cfop, '2403');
     assert.equal(l.precisaDeMim, false);
     assert.ok(
@@ -216,27 +224,43 @@ describe('prévia: protocolo e observações', () => {
 
   it('com o ST retido na nota, não há a observação do protocolo', () => {
     const l = previaItem(
-      analisarItem(item({ CST: '10', vST: '12.50', vBCST: '100.00' }), 'BA', {
-        st,
-      }),
+      analisarItem(
+        item({ CST: '10', vST: '12.50', vBCST: '100.00' }),
+        'BA',
+        {
+          st,
+        },
+        'SE',
+      ),
       'BA',
       revenda,
     );
     assert.ok(!l.observacoes.some((o) => /protocolo/.test(o)));
   });
 
-  it('estado sem protocolo: "a loja recolhe" fica nas observações', () => {
-    const l = previaItem(analisarItem(item({}), 'SP', { st }), 'SP', revenda);
-    assert.ok(l.observacoes.includes('sem protocolo com SE: a loja recolhe'));
+  it('estado sem protocolo: "a empresa recolhe" fica nas observações', () => {
+    const l = previaItem(
+      analisarItem(item({}), 'SP', { st }, 'SE'),
+      'SP',
+      revenda,
+    );
+    assert.ok(
+      l.observacoes.includes('sem protocolo com SE: a empresa recolhe'),
+    );
   });
 });
 
 describe('prévia: segmento incompleto', () => {
   it('vira confirmar, com o motivo do segmento', () => {
-    const a = analisarItem(item({ NCM: '32081020' }), 'SP', {
-      st,
-      segmentosIncompletos: ['Tintas'],
-    });
+    const a = analisarItem(
+      item({ NCM: '32081020' }),
+      'SP',
+      {
+        st,
+        segmentosIncompletos: ['Tintas'],
+      },
+      'SE',
+    );
     const l = previaItem(a, 'SP', revenda);
     assert.equal(l.st, 'confirmar');
     assert.equal(l.cfop, null);
@@ -249,17 +273,17 @@ describe('aplicar: alíquota interna na coluna escolhida', () => {
   it('grava o texto da planilha; célula preenchida só com confirmação', () => {
     const linhas = [
       previaItem(
-        analisarItem(item({ nItem: '1' }), 'SP', { st }),
+        analisarItem(item({ nItem: '1' }), 'SP', { st }, 'SE'),
         'SP',
         revenda,
       ),
       previaItem(
-        analisarItem(item({ nItem: '2', NCM: '32081020' }), 'SP', { st }),
+        analisarItem(item({ nItem: '2', NCM: '32081020' }), 'SP', { st }, 'SE'),
         'SP',
         revenda,
       ),
       previaItem(
-        analisarItem(item({ nItem: '3', NCM: '73181500' }), 'SP', { st }),
+        analisarItem(item({ nItem: '3', NCM: '73181500' }), 'SP', { st }, 'SE'),
         'SP',
         revenda,
       ),

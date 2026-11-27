@@ -123,7 +123,7 @@ async function casosBoasVindas(ctx) {
       confere(t.pasta === pastaSugerida, `pasta sugerida: ${t.pasta}`);
       confere(
         t.textos.some((x) =>
-          x.includes('Serve para conferir se as notas abertas são da loja'),
+          x.includes('Serve para conferir se as notas abertas são da empresa'),
         ),
         `a frase do CNPJ não apareceu: ${JSON.stringify(t.textos)}`,
       );
@@ -147,7 +147,7 @@ async function casosBoasVindas(ctx) {
       confere(r.depoisEsc, 'o Esc fechou a tela');
       confere(r.dialogos === 0, 'Ctrl+O abriu o diálogo de arquivo');
       confere(
-        r.vazio && r.vazio.erro.includes('Digite o CNPJ da loja.'),
+        r.vazio && r.vazio.erro.includes('Digite o CNPJ da empresa.'),
         `CNPJ vazio: ${JSON.stringify(r.vazio && r.vazio.erro)}`,
       );
       confere(
@@ -159,6 +159,28 @@ async function casosBoasVindas(ctx) {
       confere(
         r.configInvalido.cnpjEmpresa === undefined,
         'o CNPJ inválido foi gravado',
+      );
+      // UF obrigatória, com atividade e fidelização no padrão.
+      confere(t.uf === 'Escolha a UF', `UF no começo: ${t.uf}`);
+      confere(
+        t.atividade === 'Comércio (finalidade Revenda)' &&
+          t.fidelizacao === false,
+        `atividade ${t.atividade}, fidelização ${t.fidelizacao}`,
+      );
+      confere(
+        r.semUf && r.semUf.erro.includes('Escolha a UF da empresa.'),
+        `sem UF: ${JSON.stringify(r.semUf && r.semUf.erro)}`,
+      );
+      confere(
+        r.configSemUf.cnpjEmpresa === undefined,
+        'gravou o CNPJ sem a UF',
+      );
+      confere(r.comUf.uf === 'SP, São Paulo', `UF escolhida: ${r.comUf.uf}`);
+      confere(
+        r.config.ufEmpresa === 'SP' &&
+          r.config.atividadeEmpresa === 'comercio' &&
+          r.config.fidelizacaoEmpresa === false,
+        `empresa gravada: ${JSON.stringify([r.config.ufEmpresa, r.config.atividadeEmpresa, r.config.fidelizacaoEmpresa])}`,
       );
       confere(
         r.config.cnpjEmpresa === CNPJ_LOJA,
@@ -174,7 +196,76 @@ async function casosBoasVindas(ctx) {
         `perfis: ${JSON.stringify(r.perfis.lista)}`,
       );
       confere(
-        r.avisos.cnpjEmpresa === CNPJ_LOJA,
+        r.avisos.cnpjEmpresa === CNPJ_LOJA && r.avisos.ufEmpresa === 'SP',
+        `configAvisos: ${JSON.stringify(r.avisos)}`,
+      );
+      if (process.env.PS_JANELA_CAPTURAS)
+        confere(
+          r.capturadas.length === 3,
+          `capturas: ${JSON.stringify(r.capturadas)}`,
+        );
+    },
+    { limpar: false },
+  );
+
+  await caso(
+    'boas-vindas: quem tem CNPJ e não tem UF vê a tela só da UF, com a sugestão das notas; sem UF não passa; com ela, grava só a UF',
+    async () => {
+      const c = novoCaso((base) => ({
+        pastaDestino: path.join(base, 'destino'),
+        cnpjEmpresa: CNPJ_LOJA,
+        notasRecentes: [
+          {
+            caminho: path.join(base, 'notas', 't15-frete-cif.xml'),
+            chave: '',
+            fornecedor: 'Fornecedor Inventado',
+            numero: '15',
+            itens: 1,
+            acesso: new Date().toISOString(),
+            situacao: 'conferida',
+            alerta: '',
+          },
+        ],
+      }));
+      fs.mkdirSync(path.join(c.base, 'destino'));
+      copia(c, 't15-frete-cif.xml');
+      const r = await rodar('soUf', c, { captura: 'boas-vindas' });
+      confere(
+        r.tela.titulo === 'Falta a UF da empresa',
+        `título: ${r.tela.titulo}`,
+      );
+      confere(r.tela.cnpj === null, 'a tela da UF mostrou o campo do CNPJ');
+      confere(
+        r.tela.comecarTexto === 'Salvar',
+        `botão: ${r.tela.comecarTexto}`,
+      );
+      confere(
+        r.tela.sugestao === 'SE, Sergipe',
+        `sugestão da UF: ${r.tela.sugestao}`,
+      );
+      confere(
+        r.vazio && r.vazio.erro.includes('Escolha a UF da empresa.'),
+        `sem UF: ${JSON.stringify(r.vazio && r.vazio.erro)}`,
+      );
+      confere(
+        r.configAntes.ufEmpresa === undefined,
+        'a sugestão da UF foi gravada sem confirmação',
+      );
+      confere(
+        r.depoisUsar.uf === 'SE, Sergipe',
+        `Usar esta UF: ${r.depoisUsar.uf}`,
+      );
+      confere(
+        r.config.ufEmpresa === 'SE' && r.config.cnpjEmpresa === CNPJ_LOJA,
+        `gravado: ${JSON.stringify([r.config.ufEmpresa, r.config.cnpjEmpresa])}`,
+      );
+      confere(
+        r.config.atividadeEmpresa === undefined &&
+          r.config.fidelizacaoEmpresa === undefined,
+        'a tela da UF gravou a atividade ou a fidelização',
+      );
+      confere(
+        r.avisos.ufEmpresa === 'SE',
         `configAvisos: ${JSON.stringify(r.avisos)}`,
       );
       if (process.env.PS_JANELA_CAPTURAS)
@@ -259,9 +350,19 @@ async function casosBoasVindas(ctx) {
         r.depoisUsar.cnpj === '12.345.678/0001-95',
         `Usar este CNPJ: ${r.depoisUsar.cnpj}`,
       );
+      // A UF que mais aparece como destinatário nas notas recentes.
       confere(
-        r.config.cnpjEmpresa === CNPJ_LOJA,
-        `CNPJ gravado: ${r.config.cnpjEmpresa}`,
+        JSON.stringify(r.tela.sugestoes) ===
+          JSON.stringify(['12.345.678/0001-95', 'SE, Sergipe']),
+        `sugestões: ${JSON.stringify(r.tela.sugestoes)}`,
+      );
+      confere(
+        r.depoisUsar.uf === 'SE, Sergipe',
+        `Usar esta UF: ${r.depoisUsar.uf}`,
+      );
+      confere(
+        r.config.cnpjEmpresa === CNPJ_LOJA && r.config.ufEmpresa === 'SE',
+        `CNPJ e UF gravados: ${r.config.cnpjEmpresa} ${r.config.ufEmpresa}`,
       );
       confere(
         r.config.pastaDestino === antes.pastaDestino,
@@ -288,11 +389,12 @@ async function casosBoasVindas(ctx) {
   );
 
   await caso(
-    'boas-vindas: com CNPJ gravado, a tela não aparece (nem no --squirrel-firstrun sem CNPJ)',
+    'boas-vindas: com CNPJ e UF gravados, a tela não aparece (nem no --squirrel-firstrun sem CNPJ)',
     async () => {
       const c = novoCaso((base) => ({
         pastaDestino: path.join(base, 'notas'),
         cnpjEmpresa: CNPJ_LOJA,
+        ufEmpresa: 'SE',
       }));
       const r = await rodar('comCnpj', c);
       confere(!r.tela, 'a tela apareceu com CNPJ gravado');
@@ -315,7 +417,10 @@ async function casosBoasVindas(ctx) {
         r.antes && !r.antes.notaAberta,
         'a nota abriu por baixo da tela de boas-vindas',
       );
-      confere(r.config.cnpjEmpresa === CNPJ_LOJA, 'CNPJ não gravado');
+      confere(
+        r.config.cnpjEmpresa === CNPJ_LOJA && r.config.ufEmpresa === 'SE',
+        'CNPJ e UF não gravados',
+      );
     },
     { limpar: false },
   );

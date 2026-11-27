@@ -1,10 +1,11 @@
 // Ferramenta "ST, MVA e CFOP", caixa "Item N: qual linha da planilha vale?":
 // a explicação do caso, montada só com o que o app tem (a TIPI carregada, as
-// linhas candidatas da planilha de Sergipe e a nota), e a sugestão de "Sem
+// linhas candidatas da planilha de ST da UF da empresa e a nota), e a sugestão de "Sem
 // ST" quando nada liga o produto às linhas. Sem dicionário de produtos.
 // Lógica pura, sem DOM.
 
 import type { AnaliseItem } from './fiscal/analise';
+import { deUf, siglaUf } from './fiscal/uf';
 import {
   stRetidoPeloFornecedor,
   type ItemTributacao,
@@ -66,10 +67,12 @@ export function explicacaoItem(
   const n = a.candidatos.length;
   const linhas = a.candidatos.map((c) => curta(c.descricao)).join('; ');
   const onde = `${segmentos.length === 1 ? 'no segmento' : 'nos segmentos'} ${lista(segmentos)}, em ${n} ${n === 1 ? 'linha' : 'linhas'}: ${linhas}.`;
+  const uf = siglaUf(a.ufEmpresa);
+  const planilha = `Na planilha de ST${uf ? ` ${deUf(uf)}` : ''}`;
   const partes = [
     tipi
-      ? `O NCM ${ncm} é amplo: ${tipi.replace(/[.;:]+$/, '')}. Na planilha de Sergipe ele aparece ${onde}`
-      : `Na planilha de Sergipe o NCM ${ncm} aparece ${onde}`,
+      ? `O NCM ${ncm} é amplo: ${tipi.replace(/[.;:]+$/, '')}. ${planilha} ele aparece ${onde}`
+      : `${planilha} o NCM ${ncm} aparece ${onde}`,
     n === 1
       ? 'Um produto só tem ST se for esse.'
       : 'Um produto só tem ST se for um desses.',
@@ -229,7 +232,9 @@ export function linhasEvidencia(a: AnaliseItem): string[] {
   const ncmLinha =
     c.ncmPlanilha.length === 8 ? formatarNcm(c.ncmPlanilha) : c.ncmPlanilha;
   const linhas = [
-    `NCM ${formatarNcm(a.ncm)} bate com a linha ${c.linhaPlanilha} da planilha (NCM ${ncmLinha} na linha).`,
+    c.digitos === 0
+      ? `Achada pelo CEST da nota: a linha ${c.linhaPlanilha} da planilha não tem NCM.`
+      : `NCM ${formatarNcm(a.ncm)} bate com a linha ${c.linhaPlanilha} da planilha (NCM ${ncmLinha} na linha).`,
     `Descrição da linha: ${c.descricao.replace(/[.;:]+$/, '')}.`,
     `Segmento: ${c.segmento}${c.segmentoOficial && c.segmentoOficial !== c.segmento ? ` (${c.segmentoOficial})` : ''}, CEST ${c.cest}.`,
   ];

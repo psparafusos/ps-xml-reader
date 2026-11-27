@@ -1,4 +1,4 @@
-// Documentos de referência (planilha de ST de Sergipe e TIPI) do ponto de
+// Documentos de referência (planilha de ST da UF da empresa e TIPI) do ponto de
 // vista de quem os carrega: o que foi lido, de onde, quando, e o que ficou
 // sem entender. Lógica pura, sem Node e sem Electron: serve ao processo
 // principal (fiscal/base.ts grava e lê) e à tela (área de documentos e
@@ -7,16 +7,42 @@
 import type { TabelaCombustiveis } from './combustiveis';
 import type { RelatorioST, TabelaST } from './st';
 import type { RelatorioTipi, TabelaTipi } from './tipi';
+import { deUf, siglaUf, ufDoTexto, type SiglaUf } from './uf';
 
 export type TipoDocumento = 'st' | 'tipi' | 'combustiveis';
 /** Documentos com verificação online (página oficial conhecida). */
 export type TipoOnline = Exclude<TipoDocumento, 'combustiveis'>;
 
+/**
+ * Nome de cada documento nos textos. O da planilha de ST leva a UF da
+ * empresa ("Planilha de ST de São Paulo"): quem lê a configuração chama
+ * definirUfDocumentos, no processo principal e em cada janela.
+ */
 export const NOME_DOCUMENTO: Record<TipoDocumento, string> = {
-  st: 'Planilha de ST de Sergipe',
+  st: 'Planilha de ST',
   tipi: 'TIPI',
   combustiveis: 'Combustíveis e lubrificantes (Apêndice XIV)',
 };
+
+let ufAtual: SiglaUf | null = null;
+
+/** UF da empresa para os textos dos documentos; null: ainda não informada. */
+export function definirUfDocumentos(uf: string | null): void {
+  ufAtual = siglaUf(uf);
+  NOME_DOCUMENTO.st = ufAtual
+    ? `Planilha de ST ${deUf(ufAtual)}`
+    : 'Planilha de ST';
+}
+
+/** A UF que os textos dos documentos usam (definirUfDocumentos). */
+export function ufDocumentos(): SiglaUf | null {
+  return ufAtual;
+}
+
+/** "a planilha de ST de São Paulo" (ou "a planilha de ST", sem a UF). */
+export function aPlanilhaST(): string {
+  return ufAtual ? `a planilha de ST ${deUf(ufAtual)}` : 'a planilha de ST';
+}
 
 /** Arquivo sem o Apêndice XIV (planilha de combustíveis). */
 export const MENSAGEM_SEM_APENDICE =
@@ -69,6 +95,11 @@ export interface InfoDocumento {
   /** Como a leitura foi feita (conversões, colunas deduzidas): informação. */
   observacoes: string[];
   servidor: ServidorDocumento | null;
+  /**
+   * UF que a planilha declara (ST e combustíveis); null quando ela não diz.
+   * Ausente nos documentos gravados antes deste campo.
+   */
+  uf?: string | null;
 }
 
 const ehTexto = (v: unknown): v is string => typeof v === 'string';
@@ -150,6 +181,8 @@ export function validarInfoDocumento(
   if (!Array.isArray(observacoes) || !observacoes.every(ehTexto)) return null;
   const servidor = lerServidor(v.servidor);
   if (servidor === undefined) return null;
+  const uf = v.uf === undefined || v.uf === null ? null : siglaUf(v.uf);
+  if (v.uf !== undefined && v.uf !== null && uf === null) return null;
   return {
     formato,
     tipo,
@@ -172,6 +205,7 @@ export function validarInfoDocumento(
     totalNaoEntendidos,
     observacoes: [...observacoes],
     servidor,
+    uf,
   };
 }
 
@@ -207,6 +241,7 @@ type Resumo = Pick<
   | 'naoEntendidos'
   | 'totalNaoEntendidos'
   | 'observacoes'
+  | 'uf'
 >;
 
 const RE_CONVERSAO_MVA = /lida como percentual/;
@@ -218,9 +253,10 @@ export function resumoST(t: TabelaST): Resumo {
   if (t.linhas.length === 0)
     throw new ErroFormato(
       lidas.length === 0
-        ? 'Nenhuma aba com o cabeçalho ITEM e CEST: não parece a planilha de ST do Portal Nacional da Substituição Tributária.'
-        : 'A planilha tem o cabeçalho, mas nenhuma linha de produto com NCM foi lida.',
+        ? MENSAGEM_LEIAUTE_ST
+        : 'A planilha tem o cabeçalho, mas nenhuma linha de produto foi lida.',
     );
+  const comNcm = t.linhas.filter((l) => l.ncm !== '').length;
   const conversoes = r.problemas.filter((p) => RE_CONVERSAO_MVA.test(p.motivo));
   const pontos = r.problemas.filter((p) => !RE_CONVERSAO_MVA.test(p.motivo));
   const observacoes: string[] = [];
@@ -241,7 +277,15 @@ export function resumoST(t: TabelaST): Resumo {
         rotulo: 'linhas de produto',
         valor: r.abas.reduce((s, a) => s + a.linhasProduto, 0),
       },
-      { rotulo: 'NCMs na busca', valor: t.linhas.length },
+      { rotulo: 'NCMs na busca', valor: comNcm },
+      ...(comNcm < t.linhas.length
+        ? [
+            {
+              rotulo: 'linhas achadas só pelo CEST',
+              valor: t.linhas.length - comNcm,
+            },
+          ]
+        : []),
     ],
     naoEntendidos: pontos.slice(0, LIMITE_PONTOS).map((p) => ({
       aba: p.aba,
@@ -251,7 +295,31 @@ export function resumoST(t: TabelaST): Resumo {
     })),
     totalNaoEntendidos: pontos.length,
     observacoes,
+    uf: siglaUf(r.uf ?? null),
   };
+}
+
+/** Planilha sem nenhuma aba no leiaute do portal (a do RS, por exemplo). */
+export const MENSAGEM_LEIAUTE_ST =
+  'O leiaute desta planilha é diferente do padrão do Portal Nacional da Substituição Tributária (nenhuma aba tem o cabeçalho ITEM e CEST), e o app não consegue lê-la. Confira o produto com a sua contabilidade.';
+
+/** Arquivo grande demais para ler (o limite de descompactação do zip). */
+export function mensagemPlanilhaGrande(detalhe: string): string {
+  return `O arquivo é grande demais para o app ler. ${detalhe} Confira o produto com a sua contabilidade.`;
+}
+
+/**
+ * Recusa da planilha de outra UF, ou null quando bate (ou quando a planilha
+ * ou a empresa não dizem a UF).
+ */
+export function mensagemOutraUf(
+  ufPlanilha: string | null | undefined,
+  ufEmpresa: string | null,
+): string | null {
+  const p = siglaUf(ufPlanilha ?? null);
+  const e = siglaUf(ufEmpresa);
+  if (!p || !e || p === e) return null;
+  return `Esta planilha é ${deUf(p)} (${p}), mas a empresa é ${deUf(e)} (${e}). Carregue a planilha ${deUf(e)}, ou corrija a UF da empresa nas Configurações, seção Empresa.`;
 }
 
 /** Valores de MVA lidos do Apêndice XIV (internas e interestaduais dos dois grupos). */
@@ -283,6 +351,7 @@ export function resumoCombustiveis(t: TabelaCombustiveis): Resumo {
       `UF destinatária: ${t.cabecalho.uf}.`,
       ...r.notas.map((n) => `${r.aba}: ${n}.`),
     ],
+    uf: ufDoTexto(t.cabecalho.uf),
   };
 }
 
@@ -343,5 +412,6 @@ export function resumoTipi(t: TabelaTipi, tipoArquivo: 'xlsx' | 'txt'): Resumo {
     naoEntendidos: pontos.slice(0, LIMITE_PONTOS),
     totalNaoEntendidos: total,
     observacoes,
+    uf: null,
   };
 }

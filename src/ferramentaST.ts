@@ -1,5 +1,5 @@
 // Ferramenta "ST, MVA e CFOP" do painel de conferência: a prévia item por
-// item (ST em Sergipe, segmento e CEST, MVA, CFOP sugerido e o motivo), a
+// item (ST na UF da empresa, segmento e CEST, MVA, CFOP sugerido e o motivo), a
 // finalidade de cada item, a escolha da linha da planilha quando é preciso
 // confirmar, as decisões lembradas e o Aplicar, que grava o CFOP (e, se a
 // pessoa quiser, a MVA e a alíquota interna) nas anotações. O XML original
@@ -19,9 +19,9 @@ import {
   chaveDecisao,
   executarPlano,
   FINALIDADE_DEVOLUCAO,
-  FINALIDADE_PADRAO,
   FINALIDADES,
   finalidadeInicial,
+  finalidadePadrao,
   finalidadeLembravel,
   lerCfopManual,
   motivoDaEscolha,
@@ -40,7 +40,10 @@ import {
   textoDecisaoApp,
   type DecisaoST,
   type LinhaPrevia,
+  type OpcoesEmpresaST,
 } from './previaST';
+import { aPlanilhaST } from './fiscal/documentos';
+import { textoMva } from './fiscal/entrada';
 import {
   detalhesDoQuadro,
   explicacaoItem,
@@ -62,7 +65,7 @@ import type { Anotacoes, Item, Nota } from './nfe/tipos';
 
 export const TITULO_FERRAMENTA_ST = 'ST, MVA e CFOP';
 export const DESCRICAO_FERRAMENTA_ST =
-  'Diz se cada item tem ST em Sergipe, a MVA e o CFOP de entrada, e grava o CFOP numa coluna de anotação.';
+  'Diz se cada item tem ST na UF da empresa, a MVA e o CFOP de entrada, e grava o CFOP numa coluna de anotação.';
 
 /** Coluna sugerida para o CFOP; se não existir no perfil, dá para criar na hora. */
 export const COLUNA_CFOP_PADRAO = 'CFOP de entrada';
@@ -84,6 +87,12 @@ export interface ContextoST {
    * campo some e o Aplicar não grava aquilo. Sem o campo: os dois à mostra.
    */
   campos?: CamposST;
+  /**
+   * Atividade (a finalidade com que os itens abrem) e fidelização (a MVA-ST
+   * 2 de Autopeças), da seção Empresa das Configurações. Ausente: comércio,
+   * sem fidelização.
+   */
+  empresa?: OpcoesEmpresaST;
 }
 
 /** Valor da lista de colunas que pede para criar a coluna. */
@@ -105,13 +114,15 @@ const DICAS = {
   filtro:
     'Mostra só os itens em que o app não decidiu sozinho e precisa da sua escolha.',
   lote: 'Marque as caixas dos itens e escolha aqui uma finalidade para todos de uma vez (revenda, uso e consumo, bonificação, devolução de cliente...). O CFOP muda junto.',
-  st: 'Se o produto tem substituição tributária em Sergipe, pela planilha de ST carregada.',
+  st: 'Se o produto tem substituição tributária na UF da empresa, pela planilha de ST carregada.',
   segmento: 'A linha da planilha de ST que vale para o item.',
   mva: 'Margem de valor agregado da planilha, na coluna da alíquota de ICMS da nota.',
-  aliq: 'Alíquota de ICMS de Sergipe para o produto, da linha da planilha (com FECOEP quando houver).',
-  cfop: 'CFOP de entrada pela tabela da loja: origem do fornecedor, ST e finalidade.',
+  aliq: 'Alíquota de ICMS da UF da empresa para o produto, da linha da planilha (com o fundo de pobreza quando houver, com o nome que a planilha usa).',
+  cfop: 'CFOP de entrada: 1 quando o fornecedor é da UF da empresa, 2 quando é de fora; depois a ST e a finalidade.',
   finalidade:
-    'Para que a mercadoria entrou: revenda, uso e consumo, bonificação, ativo, devolução de cliente. Muda o CFOP.',
+    'Para que a mercadoria entrou: revenda, industrialização, uso e consumo, bonificação, ativo, devolução de cliente. Muda o CFOP.',
+  fidelizacao:
+    'A MVA-ST 2 é para venda com índice de fidelização de montadora. A MVA-ST 1 é a regra geral.',
   motivo: 'Por que o app chegou a esse resultado, e o que conferir.',
   gravarCfop:
     'Em qual coluna de anotação da nota o CFOP vai ser escrito ao clicar em Aplicar. Se a coluna ainda não existe, o app cria.',
@@ -140,11 +151,14 @@ function alvoDica(texto: string, dica: string): HTMLSpanElement {
 export function abrirFerramentaST(c: ContextoST): void {
   const { nota } = c;
   const campos: CamposST = c.campos ?? { mva: true, aliquota: true };
+  const empresa: OpcoesEmpresaST = c.empresa ?? {};
   const uf = nota.emitente.endereco.UF;
   const cnpj = nota.emitente.CNPJ;
   const porItem = new Map(nota.itens.map((i) => [i.nItem, i]));
-  // Nota de devolução (finNFe 4): os itens abrem em "Devolução de cliente".
-  const inicial = finalidadeInicial(nota.ide.finNFe);
+  // Nota de devolução (finNFe 4): os itens abrem em "Devolução de cliente";
+  // nas outras, na finalidade da atividade (Revenda ou Industrialização).
+  const inicial = finalidadeInicial(nota.ide.finNFe, empresa.atividade);
+  const padrao = finalidadePadrao(empresa.atividade);
   const devolucao = inicial === FINALIDADE_DEVOLUCAO;
   const linhas: Linha[] = [];
   const analises = new Map<
@@ -155,12 +169,13 @@ export function abrirFerramentaST(c: ContextoST): void {
     const item = porItem.get(analise.nItem);
     if (!item) continue;
     analises.set(analise.nItem, analise);
-    // Decisão antiga que só guardava a MVA-ST 2 não vale mais (a loja não
-    // tem índice de fidelização): o item fica no automático, com a MVA-ST 1.
+    // Decisão que só guardava a MVA-ST 2 vale só com fidelização; sem ela, o
+    // item fica no automático, com a MVA-ST 1.
     const { decisao, lembrada: vale } = decisaoInicial(
       nota.ide.finNFe,
       analise,
       lembrada,
+      empresa,
     );
     linhas.push({
       item,
@@ -201,6 +216,7 @@ export function abrirFerramentaST(c: ContextoST): void {
       l.decisao,
       l.lembrada,
       l.item.pMVAST,
+      empresa,
     );
   };
 
@@ -437,7 +453,7 @@ export function abrirFerramentaST(c: ContextoST): void {
       // "é do segmento X" / "não é do segmento X", guardado com a escolha;
       // "decisão da pessoa" quando o app tinha decidido sozinho.
       const appDecidiu =
-        decisaoDoApp(a, uf, decisao.finalidade).st !== 'confirmar';
+        decisaoDoApp(a, uf, decisao.finalidade, empresa).st !== 'confirmar';
       const motivo = motivoDaEscolha(a, decisao.escolha, appDecidiu);
       decisao = {
         escolha: decisao.escolha,
@@ -457,7 +473,8 @@ export function abrirFerramentaST(c: ContextoST): void {
       l.guardada = false;
     } else if (
       decisao.escolha === null &&
-      decisao.finalidade === FINALIDADE_PADRAO
+      decisao.finalidade === padrao &&
+      !decisao.mvaJogo
     ) {
       // Voltou ao automático: nada a lembrar.
       await window.psApi.esquecerDecisao(chave);
@@ -516,12 +533,46 @@ export function abrirFerramentaST(c: ContextoST): void {
     confirmar: 'Confirmar',
   };
 
-  /** MVA com o rótulo, como texto (em Autopeças, sempre a MVA-ST 1). */
-  function celulaMva(r: LinhaPrevia): HTMLTableCellElement {
+  /**
+   * MVA com o rótulo, como texto. Em Autopeças, a MVA-ST 1; a empresa que
+   * vende com índice de fidelização escolhe a MVA-ST 2 aqui (as duas com o
+   * valor).
+   */
+  function celulaMva(
+    r: LinhaPrevia,
+    l: Linha,
+    n: string,
+  ): HTMLTableCellElement {
     const textual = r.mva === null && r.mvaTexto !== '-';
     const td = el('td', `num st__mva${textual ? ' st__mva--texto' : ''}`);
-    td.append(r.mvaTexto);
-    if (r.mvaRotulo) td.append(el('span', 'st__cest', r.mvaRotulo));
+    const jogos = r.jogosFidelizacao;
+    if (empresa.fidelizacao && jogos) {
+      const opcao = (j: { rotulo: string; valor: number | null }) => ({
+        valor: j.rotulo,
+        texto: `${j.rotulo}: ${j.valor === null ? 'sem valor' : textoMva(j.valor)}`,
+      });
+      const sel = menus.seletor({
+        rotulo: `MVA do item ${n} (índice de fidelização)`,
+        opcoes: [opcao(jogos.padrao), opcao(jogos.alternativa)],
+        valor: r.mvaRotulo ?? jogos.padrao.rotulo,
+        classe: 'seletor-menu--pequeno',
+        semDica: true,
+        aoMudar: (v) =>
+          void acao(`mva-${n}`, () => {
+            const { mvaJogo: _antes, ...resto } = l.decisao;
+            return decidir(
+              l,
+              v === jogos.alternativa.rotulo ? { ...resto, mvaJogo: v } : resto,
+            );
+          }),
+      });
+      sel.botao.dataset.foco = `mva-${n}`;
+      ligarDica(sel.botao, DICAS.fidelizacao);
+      td.append(r.mvaTexto, sel.botao);
+    } else {
+      td.append(r.mvaTexto);
+      if (r.mvaRotulo) td.append(el('span', 'st__cest', r.mvaRotulo));
+    }
     if (r.colunaMvaTexto)
       td.append(el('span', 'st__cest st__coluna-mva', r.colunaMvaTexto));
     return td;
@@ -656,8 +707,9 @@ export function abrirFerramentaST(c: ContextoST): void {
 
     // A pessoa mudou o que o app tinha decidido sozinho: marca discreta e,
     // no detalhe, o que o app tinha decidido.
-    const app = decisaoDoApp(a, uf, l.decisao.finalidade);
+    const app = decisaoDoApp(a, uf, l.decisao.finalidade, empresa);
     const mudou = l.decisao.escolha !== null && pessoaMudouOApp(app, r);
+
     const marcaPessoa =
       mudou &&
       (() => {
@@ -715,7 +767,7 @@ export function abrirFerramentaST(c: ContextoST): void {
               : `${a.candidatos.length} opções`),
         r.cest && el('span', 'st__cest', `CEST ${r.cest}`),
       ),
-      celulaMva(r),
+      celulaMva(r, l, n),
       el(
         'td',
         `st__aliq${r.aliquotaConfirmar ? ' st__aliq--confirmar' : ''}`,
@@ -750,7 +802,7 @@ export function abrirFerramentaST(c: ContextoST): void {
     // e "Outro".
     const semLinha = !apendice.length && a.candidatos.length === 0;
     // O que o app decide sozinho, para a pessoa comparar.
-    const app = decisaoDoApp(a, uf, l.decisao.finalidade);
+    const app = decisaoDoApp(a, uf, l.decisao.finalidade, empresa);
     const escolhaDoApp: EscolhaST | null =
       app.st === 'nao'
         ? { tipo: 'sem-st' }
@@ -871,7 +923,7 @@ export function abrirFerramentaST(c: ContextoST): void {
                 'span',
                 'st__opcao-texto',
                 el('strong', '', 'Sem ST'),
-                ' O NCM não está na planilha de ST de Sergipe.',
+                ` O NCM não está ${aPlanilhaST().replace(/^a /, 'na ')}.`,
               ),
             },
             opcaoOutro,

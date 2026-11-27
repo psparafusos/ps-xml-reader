@@ -40,8 +40,8 @@ describe('problemaCnpj', () => {
   });
 
   it('diz o que está errado', () => {
-    assert.equal(problemaCnpj(''), 'Digite o CNPJ da loja.');
-    assert.equal(problemaCnpj('   '), 'Digite o CNPJ da loja.');
+    assert.equal(problemaCnpj(''), 'Digite o CNPJ da empresa.');
+    assert.equal(problemaCnpj('   '), 'Digite o CNPJ da empresa.');
     assert.equal(problemaCnpj('123'), 'O CNPJ precisa ter 14 dígitos.');
     assert.equal(
       problemaCnpj('12.345.678/0001-94'),

@@ -77,6 +77,11 @@ const lerTela = () =>
       perfil: q('#boas-vindas-perfil')?.value ?? null,
       pasta: q('.boas-vindas__caminho')?.textContent ?? null,
       sugestao: q('.boas-vindas__sugestao-cnpj')?.textContent ?? null,
+      sugestoes: [...d.querySelectorAll('.boas-vindas__sugestao-cnpj')].map((x) => x.textContent),
+      uf: q('#boas-vindas-uf')?.textContent.trim() ?? null,
+      atividade: q('#boas-vindas-atividade')?.textContent.trim() ?? null,
+      fidelizacao: q('#boas-vindas-fidelizacao')?.checked ?? null,
+      comecarTexto: q('.boas-vindas__comecar')?.textContent.trim() ?? null,
       erro: [...d.querySelectorAll('.boas-vindas__erro')].filter((e) => !e.hidden).map((e) => e.textContent),
       invalido: q('#boas-vindas-cnpj')?.getAttribute('aria-invalid') ?? null,
       botoes: [...d.querySelectorAll('button')].map((b) => b.textContent.replace(/\\s+/g, ' ').trim()),
@@ -101,6 +106,17 @@ const digitarCnpj = (texto) =>
     return true;
   })()`);
 
+/** Abre o seletor da UF e escolhe a sigla (o menu do app, como a pessoa). */
+const escolherUf = (sigla) =>
+  avaliar(`(async () => {
+    document.getElementById('boas-vindas-uf').click();
+    await new Promise((r) => setTimeout(r, 150));
+    const item = [...document.querySelectorAll('[role="menuitemradio"]')].find((b) => b.textContent.includes(${JSON.stringify(sigla + ', ')}));
+    if (!item) return false;
+    item.click();
+    return true;
+  })()`).then((ok) => confere(ok, `UF ${sigla} não achada no seletor`));
+
 const clicar = (rotulo) =>
   avaliar(`(() => {
     const b = [...document.querySelectorAll('dialog.boas-vindas[open] button')].find((x) => x.textContent.replace(/\\s+/g, ' ').trim() === ${JSON.stringify(rotulo)});
@@ -109,9 +125,15 @@ const clicar = (rotulo) =>
     return true;
   })()`).then((ok) => confere(ok, `botão ${rotulo} não achado na tela`));
 
-/** Espera a resposta do Começar (erro na tela ou a tela fechada). */
+/** Espera a resposta do Começar (ou do Salvar, na tela só da UF). */
 async function comecar() {
-  await clicar('Começar');
+  const ok = await avaliar(`(() => {
+    const b = document.querySelector('dialog.boas-vindas[open] .boas-vindas__comecar');
+    if (!b) return false;
+    b.click();
+    return true;
+  })()`);
+  confere(ok, 'botão Começar não achado na tela');
   await aguardar(
     `!document.querySelector('dialog.boas-vindas[open]') || [...document.querySelectorAll('.boas-vindas__erro')].some((e) => !e.hidden) || !document.querySelector('dialog.boas-vindas[open] .boas-vindas__comecar').disabled`,
     15000,
@@ -218,8 +240,18 @@ const roteiros = {
     const capturadas = await capturarLarguras('cnpj-invalido');
     const configInvalido = lerConfig();
     await digitarCnpj('12.345.678/0001-95');
+    // CNPJ válido sem a UF: a tela pede a UF e não grava nada.
     await comecar();
-    await aguardar(`!(${TELA})`, 15000, 'a tela não fechou com CNPJ válido');
+    const semUf = await lerTela();
+    const configSemUf = lerConfig();
+    await escolherUf('SP');
+    const comUf = await lerTela();
+    await comecar();
+    await aguardar(
+      `!(${TELA})`,
+      15000,
+      'a tela não fechou com CNPJ e UF válidos',
+    );
     await aguardar(visivel('vazio'), 5000, 'a tela inicial não apareceu');
     const config = lerConfig();
     const perfis = await avaliar('window.psApi.perfis()');
@@ -232,6 +264,9 @@ const roteiros = {
       vazio,
       invalido,
       configInvalido,
+      semUf,
+      configSemUf,
+      comUf,
       config,
       perfis,
       avisos,
@@ -257,6 +292,7 @@ const roteiros = {
     await espera(1000);
     const configAntes = lerConfig();
     await clicar('Usar este CNPJ');
+    await clicar('Usar esta UF');
     const depoisUsar = await lerTela();
     await comecar();
     await aguardar(`!(${TELA})`, 15000, 'a tela não fechou');
@@ -264,7 +300,41 @@ const roteiros = {
     return { tela, configAntes, depoisUsar, config: lerConfig(), capturadas };
   },
 
-  /** Com CNPJ gravado: a tela não aparece em 5 s. */
+  /**
+   * Com CNPJ e sem UF (versão de antes da UF): a tela pede só a UF, com a
+   * sugestão das notas recentes; Salvar sem UF não passa; com a UF, grava
+   * só ela.
+   */
+  async soUf() {
+    await aguardar(TELA, 30000, 'a tela da UF não apareceu');
+    await aguardar(
+      `!!document.querySelector('dialog.boas-vindas[open] .boas-vindas__sugestao-cnpj')`,
+      15000,
+      'a sugestão da UF não apareceu',
+    );
+    const tela = await lerTela();
+    const capturadas = await capturarLarguras('so-uf');
+    await comecar();
+    const vazio = await lerTela();
+    const configAntes = lerConfig();
+    await clicar('Usar esta UF');
+    const depoisUsar = await lerTela();
+    await comecar();
+    await aguardar(`!(${TELA})`, 15000, 'a tela da UF não fechou');
+    await aguardar(visivel('vazio'), 5000, 'a tela inicial não apareceu');
+    const avisos = await avaliar('window.psApi.configAvisos()');
+    return {
+      tela,
+      vazio,
+      configAntes,
+      depoisUsar,
+      config: lerConfig(),
+      avisos,
+      capturadas,
+    };
+  },
+
+  /** Com CNPJ e UF gravados: a tela não aparece em 5 s. */
   async comCnpj() {
     await aguardar(visivel('vazio'), 30000, 'a tela inicial não apareceu');
     try {
@@ -284,7 +354,9 @@ const roteiros = {
     await espera(2000);
     const antes = await lerTela();
     await digitarCnpj('12345678000195');
+    await escolherUf('SE');
     await comecar();
+
     await aguardar(`!(${TELA})`, 15000, 'a tela não fechou');
     await aguardar(
       `${visivel('nota')} || ${visivel('danfe')}`,

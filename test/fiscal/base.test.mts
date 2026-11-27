@@ -119,8 +119,9 @@ describe('base fiscal: importação', () => {
       },
       'SP',
       { st: b.st!, tipi: b.tipi },
+      'SE',
     );
-    assert.equal(r.stSergipe, 'sim');
+    assert.equal(r.stEmpresa, 'sim');
     assert.equal(r.mva, 0.5694);
     assert.equal(r.cfopSugerido, '2403');
     assert.equal(r.tipi.confere, true);
@@ -218,11 +219,16 @@ describe('base fiscal: segmentos lidos com problemas (st-leitura.json)', () => {
     );
     const b = carregarBaseFiscal(destino);
     assert.deepEqual(b.segmentosIncompletos, ['Tintas']);
-    const r = analisarItem({ NCM: '32081020', orig: '0', pICMS: '7' }, 'SP', {
-      st: b.st!,
-      segmentosIncompletos: b.segmentosIncompletos,
-    });
-    assert.equal(r.stSergipe, 'confirmar');
+    const r = analisarItem(
+      { NCM: '32081020', orig: '0', pICMS: '7' },
+      'SP',
+      {
+        st: b.st!,
+        segmentosIncompletos: b.segmentosIncompletos,
+      },
+      'SE',
+    );
+    assert.equal(r.stEmpresa, 'confirmar');
     assert.ok(r.pendencias.includes('segmento Tintas lido com problemas'));
   });
 

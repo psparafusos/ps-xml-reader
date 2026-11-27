@@ -1,8 +1,9 @@
 // Prévia da ferramenta "ST, MVA e CFOP" com os campos que o motor fiscal
-// (src/fiscal/analise.ts) devolve: o rótulo da MVA (em Autopeças, sempre a
-// MVA-ST 1, porque a loja não tem índice de fidelização), a alíquota interna
-// da linha da planilha, as observações (protocolo com SE e pendências que só
-// informam) e o motivo "segmento X lido com problemas". Fica por cima de
+// (src/fiscal/analise.ts) devolve: o rótulo da MVA (em Autopeças, a MVA-ST 1;
+// a MVA-ST 2 só quando a empresa vende com índice de fidelização e a pessoa
+// escolhe), a alíquota interna da linha da planilha, as observações
+// (protocolo com a UF da empresa e pendências que só informam) e o motivo
+// "segmento X lido com problemas". Fica por cima de
 // resolverItem (src/fiscal/entrada.ts), sem mudar o motor. Lógica pura, sem
 // DOM.
 
@@ -13,44 +14,73 @@ import type {
 } from './fiscal/analise';
 import { avisoMvaFornecedor, type AvisoItem } from './historicoST';
 import {
+  ATIVIDADE_PADRAO,
   decisaoAplicavel,
-  FINALIDADE_PADRAO,
   finalidadeInicial,
+  finalidadePadrao,
   finalidadeLembravel,
   jogosAutopecas,
   resolverItem,
   textoMva,
+  type Atividade,
   type Decisao,
   type DecisaoLembrada,
   type ItemResolvido,
   type Gravacao,
 } from './fiscal/entrada';
 
-/** Decisão da prévia (a MVA não se escolhe: a da regra geral). */
+/** Decisão da prévia (a MVA é a da regra geral, ou a MVA-ST 2 escolhida). */
 export type DecisaoST = Decisao;
 
 /**
- * Decisão lembrada como está no arquivo. As antigas podem trazer mvaJogo
- * ("MVA-ST 2"), da época em que a tela deixava trocar: não vale mais.
+ * Decisão lembrada como está no arquivo. mvaJogo ("MVA-ST 2") só vale para a
+ * empresa que vende com índice de fidelização.
  */
-export type DecisaoLembradaST = DecisaoLembrada & { mvaJogo?: string | null };
+export type DecisaoLembradaST = Omit<DecisaoLembrada, 'mvaJogo'> & {
+  mvaJogo?: string | null;
+};
+
+/** O que a empresa disse (Configurações, seção Empresa) e muda a ferramenta. */
+export interface OpcoesEmpresaST {
+  atividade?: Atividade;
+  /** Vende com índice de fidelização de montadora (concessionária). */
+  fidelizacao?: boolean;
+}
 
 /** Motivo acrescentado quando a linha tem MVA-ST 1 e MVA-ST 2 (fidelização). */
 export const MOTIVO_SEM_FIDELIZACAO =
-  'MVA-ST 1 (regra geral; a loja não tem índice de fidelização)';
+  'MVA-ST 1 (regra geral; a empresa não vende com índice de fidelização)';
+
+/** Com fidelização, a MVA-ST 1 é a padrão e a MVA-ST 2 se escolhe no item. */
+export const MOTIVO_FIDELIZACAO_PADRAO =
+  'MVA-ST 1 (regra geral); a MVA-ST 2 é para venda com índice de fidelização: escolha no item se for o caso';
+
+/** A pessoa escolheu a MVA-ST 2. */
+export const MOTIVO_FIDELIZACAO_ESCOLHIDA =
+  'MVA-ST 2 (índice de fidelização, escolhida)';
 
 /**
- * Decisão de uma lembrada, sem o jogo de MVA. A que só guardava a MVA-ST 2
- * (sem escolha de linha e na finalidade padrão) não tem mais o que lembrar:
- * volta null, e o item fica no automático.
+ * Decisão de uma lembrada. Sem fidelização, sai o jogo de MVA, e a que só
+ * guardava a MVA-ST 2 (sem escolha de linha e na finalidade padrão) não tem
+ * mais o que lembrar: volta null, e o item fica no automático.
  */
-export function decisaoDaLembrada(l: DecisaoLembradaST): DecisaoST | null {
-  if (l.escolha === null && l.finalidade === FINALIDADE_PADRAO) return null;
+export function decisaoDaLembrada(
+  l: DecisaoLembradaST,
+  opcoes: OpcoesEmpresaST = {},
+): DecisaoST | null {
+  const jogo = opcoes.fidelizacao && l.mvaJogo ? l.mvaJogo : null;
+  if (
+    l.escolha === null &&
+    l.finalidade === finalidadePadrao(opcoes.atividade) &&
+    !jogo
+  )
+    return null;
   if (!finalidadeLembravel(l.finalidade)) return null;
   return {
     escolha: l.escolha,
     finalidade: l.finalidade,
     ...(l.motivo ? { motivo: l.motivo } : {}),
+    ...(jogo ? { mvaJogo: jogo } : {}),
   };
 }
 
@@ -58,20 +88,23 @@ export function decisaoDaLembrada(l: DecisaoLembradaST): DecisaoST | null {
  * Decisão com que o item abre na ferramenta. Na nota de devolução (finNFe
  * 4), todos os itens em "Devolução de cliente", sem decisão lembrada (o
  * emitente é o cliente). Nas outras, a lembrada que ainda serve ou o
- * automático na finalidade padrão. `lembrada`: veio do arquivo.
+ * automático na finalidade da atividade da empresa (comércio, Revenda;
+ * indústria, Industrialização). `lembrada`: veio do arquivo.
  */
 export function decisaoInicial(
   finNFe: string | undefined,
   a: AnaliseItem,
   lembrada: DecisaoLembradaST | null,
+  opcoes: OpcoesEmpresaST = {},
 ): { decisao: DecisaoST; lembrada: boolean } {
-  const finalidade = finalidadeInicial(finNFe);
+  const atividade = opcoes.atividade ?? ATIVIDADE_PADRAO;
+  const finalidade = finalidadeInicial(finNFe, atividade);
   if (
-    finalidade === FINALIDADE_PADRAO &&
+    finalidade === finalidadePadrao(atividade) &&
     lembrada &&
     decisaoAplicavel(a, lembrada)
   ) {
-    const d = decisaoDaLembrada(lembrada);
+    const d = decisaoDaLembrada(lembrada, opcoes);
     if (d) return { decisao: d, lembrada: true };
   }
   return { decisao: { escolha: null, finalidade }, lembrada: false };
@@ -80,6 +113,15 @@ export function decisaoInicial(
 export interface LinhaPrevia extends ItemResolvido {
   /** Rótulo do jogo de onde veio a MVA ("MVA-ST 1"). */
   mvaRotulo: string | null;
+  /**
+   * Linha de Autopeças com MVA-ST 1 e MVA-ST 2, na revenda com ST: os dois
+   * jogos, para a tela oferecer a troca à empresa com índice de
+   * fidelização. null nos outros casos.
+   */
+  jogosFidelizacao: {
+    padrao: { rotulo: string; valor: number | null };
+    alternativa: { rotulo: string; valor: number | null };
+  } | null;
   /** Alíquota interna da linha em uso. */
   aliquotaInterna: AliquotaInternaItem | null;
   /** Texto da coluna "Alíq. interna": o da planilha, "confirmar" ou "-". */
@@ -113,10 +155,12 @@ export function previaItem(
   ufEmitente: string,
   decisao: DecisaoST,
   lembrado = false,
+  opcoes: OpcoesEmpresaST = {},
 ): LinhaPrevia {
   const r = resolverItem(a, ufEmitente, decisao, lembrado);
   let { mva, mvaTexto, motivo } = r;
   let mvaRotulo: string | null = null;
+  let jogosFidelizacao: LinhaPrevia['jogosFidelizacao'] = null;
 
   if (
     r.st === 'sim' &&
@@ -124,20 +168,43 @@ export function previaItem(
     r.candidato &&
     !r.manual
   ) {
-    // Autopeças (MVA-ST 1 e MVA-ST 2): vale sempre a MVA-ST 1, na linha do
-    // motor ou na escolhida pela pessoa. A MVA-ST 2 não aparece como opção.
+    // Autopeças (MVA-ST 1 e MVA-ST 2): vale a MVA-ST 1, na linha do motor
+    // ou na escolhida pela pessoa. A MVA-ST 2 só com a empresa que vende com
+    // índice de fidelização e escolheu no item.
     const autopecas =
       a.colunaMva !== null && !r.candidato.lubrificante
         ? jogosAutopecas(r.candidato)
         : null;
     if (autopecas) {
-      mva = autopecas.padrao.valor;
-      mvaRotulo = autopecas.padrao.rotulo;
+      const usaAlternativa =
+        opcoes.fidelizacao === true &&
+        decisao.mvaJogo === autopecas.alternativa.rotulo;
+      const jogo = usaAlternativa ? autopecas.alternativa : autopecas.padrao;
+      jogosFidelizacao = {
+        padrao: {
+          rotulo: autopecas.padrao.rotulo,
+          valor: autopecas.padrao.valor,
+        },
+        alternativa: {
+          rotulo: autopecas.alternativa.rotulo,
+          valor: autopecas.alternativa.valor,
+        },
+      };
+      mva = jogo.valor;
+      mvaRotulo = jogo.rotulo;
       mvaTexto =
         mva === null
-          ? `confirmar (linha sem MVA na coluna ${a.colunaMva}%)`
+          ? jogo.original != null
+            ? `confirmar: MVA original ${textoMva(jogo.original)} (confirme a MVA ajustada com a sua contabilidade)`
+            : `confirmar (linha sem MVA na coluna ${a.colunaMva === 'interna' ? 'da operação interna' : `${a.colunaMva}%`})`
           : textoMva(mva);
-      motivo = `${motivo}; ${MOTIVO_SEM_FIDELIZACAO}`;
+      motivo = `${motivo}; ${
+        !opcoes.fidelizacao
+          ? MOTIVO_SEM_FIDELIZACAO
+          : usaAlternativa
+            ? MOTIVO_FIDELIZACAO_ESCOLHIDA
+            : MOTIVO_FIDELIZACAO_PADRAO
+      }`;
     } else if (r.mva !== null) {
       mvaRotulo = r.candidato.mvas[0]?.rotulo ?? null;
     }
@@ -184,6 +251,7 @@ export function previaItem(
     mvaTexto,
     motivo,
     mvaRotulo,
+    jogosFidelizacao,
     aliquotaInterna,
     aliquotaTexto:
       r.st !== 'sim' || r.manual
@@ -236,8 +304,9 @@ export function previaComMvaRetida(
   decisao: DecisaoST,
   lembrado: boolean,
   pMVAST: string | undefined,
+  opcoes: OpcoesEmpresaST = {},
 ): LinhaPrevia {
-  const r = previaItem(a, ufEmitente, decisao, lembrado);
+  const r = previaItem(a, ufEmitente, decisao, lembrado, opcoes);
   const aviso = avisoMvaFornecedor(pMVAST, mvaParaComparar(r));
   return aviso ? { ...r, avisos: [...r.avisos, aviso] } : r;
 }
@@ -279,8 +348,15 @@ export function decisaoDoApp(
   a: AnaliseItem,
   ufEmitente: string,
   finalidade: DecisaoST['finalidade'],
+  opcoes: OpcoesEmpresaST = {},
 ): LinhaPrevia {
-  return previaItem(a, ufEmitente, { escolha: null, finalidade });
+  return previaItem(
+    a,
+    ufEmitente,
+    { escolha: null, finalidade },
+    false,
+    opcoes,
+  );
 }
 
 const ROTULO_ST_APP: Record<LinhaPrevia['st'], string> = {

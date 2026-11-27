@@ -85,6 +85,14 @@ import {
   nomePodeSerConferencia,
 } from './nfe/avisos';
 import { problemaCnpj } from './nfe/cnpj';
+import {
+  atividadeDaConfig,
+  empresaDaConfig,
+  ufDestinatarioDoTexto,
+  ufMaisFrequente,
+} from './empresa';
+import { definirUfDocumentos } from './fiscal/documentos';
+import { siglaUf } from './fiscal/uf';
 // XML que não é NF-e abre no leitor genérico (parte 3); NF-e acima de 5 MB é
 // lida no serviço de leitura pesada (parte 2).
 import { destinoDoArquivo } from './leitorXml/destino';
@@ -915,6 +923,16 @@ interface Config {
    * janela mostra a tela de boas-vindas, que pede o CNPJ.
    */
   cnpjEmpresa?: unknown;
+  /**
+   * UF da empresa (sigla): decide o 1 ou o 2 do CFOP e qual planilha de ST
+   * vale. Sem ela, a ferramenta "ST, MVA e CFOP" fica apagada e quem já tem
+   * o CNPJ passa pela tela que pede só a UF.
+   */
+  ufEmpresa?: unknown;
+  /** "comercio" (padrão) ou "industria": a finalidade com que os itens abrem. */
+  atividadeEmpresa?: unknown;
+  /** true: vende com índice de fidelização de montadora (MVA-ST 2 de Autopeças). */
+  fidelizacaoEmpresa?: unknown;
   /** Parcela que vence em até tantos dias: aviso leve (padrão 15). */
   diasAvisoVencimento?: unknown;
   /** Nota emitida há mais que tantos dias: aviso leve (padrão 30). */
@@ -1202,7 +1220,7 @@ async function lerConfig(): Promise<Config> {
 
 tratar('versao', (): string => app.getVersion());
 
-registrarDocumentos();
+registrarDocumentos(async () => empresaDaConfig(await lerConfig()));
 
 // ---------- notas recentes (tela inicial) ----------
 
@@ -1287,17 +1305,9 @@ tratar('limpar-recentes', async (_event, caminho: unknown) => {
 });
 
 /** Ajustes dos avisos da nota no config.json, com os padrões. */
-tratar('config-avisos', async (): Promise<ConfigAvisos> => {
-  const c = await lerConfig();
-  return {
-    cnpjEmpresa: cnpjDaConfig(c.cnpjEmpresa),
-    diasAvisoVencimento: diasDaConfig(
-      c.diasAvisoVencimento,
-      DIAS_AVISO_VENCIMENTO_PADRAO,
-    ),
-    diasNotaAntiga: diasDaConfig(c.diasNotaAntiga, DIAS_NOTA_ANTIGA_PADRAO),
-  };
-});
+tratar('config-avisos', async (): Promise<ConfigAvisos> =>
+  avisosDaConfig(await lerConfig()),
+);
 
 /** Grava as chaves de `parcial` mantendo as demais (src/configSeguro.ts). */
 async function gravarConfig(parcial: Config): Promise<void> {
@@ -1818,10 +1828,14 @@ tratar(
   },
 );
 
-/** Os ajustes dos avisos lidos do config.json, com os padrões. */
+/** A empresa e os ajustes dos avisos lidos do config.json, com os padrões. */
 function avisosDaConfig(c: Config): ConfigAvisos {
+  const empresa = empresaDaConfig(c);
   return {
     cnpjEmpresa: cnpjDaConfig(c.cnpjEmpresa),
+    ufEmpresa: empresa.uf,
+    atividadeEmpresa: empresa.atividade,
+    fidelizacaoEmpresa: empresa.fidelizacao,
     diasAvisoVencimento: diasDaConfig(
       c.diasAvisoVencimento,
       DIAS_AVISO_VENCIMENTO_PADRAO,
@@ -1831,14 +1845,17 @@ function avisosDaConfig(c: Config): ConfigAvisos {
 }
 
 /**
- * CNPJ da loja e dias dos avisos, da aba Geral. CNPJ vazio ou inválido não
- * grava nada (não há CNPJ padrão).
+ * Empresa (CNPJ, UF, atividade, fidelização) e dias dos avisos, da aba
+ * Geral. CNPJ ou UF vazios ou inválidos não gravam nada (não há padrão).
  */
 tratar(
   'gravar-config-avisos',
   async (_event, p: unknown): Promise<ResultadoConfigAvisos> => {
     const o = (typeof p === 'object' && p !== null ? p : {}) as {
       cnpjEmpresa?: unknown;
+      ufEmpresa?: unknown;
+      atividadeEmpresa?: unknown;
+      fidelizacaoEmpresa?: unknown;
       diasAvisoVencimento?: unknown;
       diasNotaAntiga?: unknown;
     };
@@ -1848,6 +1865,24 @@ tratar(
       const problema = problemaCnpj(t);
       if (problema) return { status: 'erro', mensagem: problema };
       parcial.cnpjEmpresa = cnpjDaConfig(t);
+    }
+    if (o.ufEmpresa !== undefined) {
+      const uf = siglaUf(o.ufEmpresa);
+      if (!uf) return { status: 'erro', mensagem: MENSAGEM_UF_INVALIDA };
+      parcial.ufEmpresa = uf;
+    }
+    if (o.atividadeEmpresa !== undefined) {
+      if (
+        o.atividadeEmpresa !== 'comercio' &&
+        o.atividadeEmpresa !== 'industria'
+      )
+        return { status: 'erro', mensagem: 'Escolha comércio ou indústria.' };
+      parcial.atividadeEmpresa = o.atividadeEmpresa;
+    }
+    if (o.fidelizacaoEmpresa !== undefined) {
+      if (typeof o.fidelizacaoEmpresa !== 'boolean')
+        return { status: 'erro', mensagem: 'Responda sim ou não.' };
+      parcial.fidelizacaoEmpresa = o.fidelizacaoEmpresa;
     }
     for (const k of ['diasAvisoVencimento', 'diasNotaAntiga'] as const) {
       if (o[k] === undefined) continue;
@@ -1866,18 +1901,26 @@ tratar(
         mensagem: `Não foi possível salvar: ${mensagemDe(erro)}`,
       };
     }
+    const c = await lerConfig();
+    definirUfDocumentos(empresaDaConfig(c).uf);
     avisarTodas('avisos-mudou');
-    return { status: 'ok', config: avisosDaConfig(await lerConfig()) };
+    // Os rótulos dos documentos levam a UF da empresa.
+    if (parcial.ufEmpresa !== undefined) avisarTodas('documentos-mudou');
+    return { status: 'ok', config: avisosDaConfig(c) };
   },
 );
 
+/** UF vazia ou que não é uma das 27. */
+const MENSAGEM_UF_INVALIDA = 'Escolha a UF da empresa.';
+
 // ---------- tela de boas-vindas: início do bloco ----------
-// Primeira abertura normal sem CNPJ da loja gravado (instalação nova, ou
+// Primeira abertura normal sem CNPJ da empresa gravado (instalação nova, ou
 // atualização de uma versão que tinha o CNPJ no código): a primeira tela de
-// cada janela pede o CNPJ (src/boasVindas.ts). O app aberto pelo instalador
-// (--squirrel-firstrun) não mostra: a tela fica para a primeira abertura
-// normal. Nada é gravado antes do Começar; o CNPJ vai por último, e é ele
-// que marca a tela como feita.
+// cada janela pede o CNPJ e a UF (src/boasVindas.ts). Quem já tem o CNPJ e
+// não tem a UF (versão de antes da UF) vê a tela que pede só a UF. O app
+// aberto pelo instalador (--squirrel-firstrun) não mostra: a tela fica para
+// a primeira abertura normal. Nada é gravado antes do Começar; o CNPJ vai
+// por último, e é ele (com a UF) que marca a tela como feita.
 import { cnpjDestinatarioDoTexto, cnpjMaisFrequente } from './nfe/cnpj';
 
 const abertoPeloInstalador = process.argv.includes('--squirrel-firstrun');
@@ -1888,37 +1931,47 @@ const pastaSugerida = () => path.join(app.getPath('documents'), 'PS Reader');
 /** Pasta escolhida no diálogo da tela, por janela (só o diálogo vale). */
 const pastasBoasVindas = new Map<number, string>();
 
-/** CNPJ do destinatário de uma nota recente; null se não dá para ler. */
-async function cnpjDaRecente(caminho: string): Promise<string | null> {
+/** CNPJ e UF do destinatário de uma nota recente; null no que não dá para ler. */
+async function destinatarioDaRecente(
+  caminho: string,
+): Promise<{ cnpj: string | null; uf: string | null }> {
+  const nada = { cnpj: null, uf: null };
   try {
     const info = await comLimite(stat(caminho), ESPERA_CAMINHO_MS, null);
-    if (!info || !info.isFile() || problemaTamanhoNfe(info.size)) return null;
+    if (!info || !info.isFile() || problemaTamanhoNfe(info.size)) return nada;
     const bruto = await comLimite(readFile(caminho), ESPERA_CAMINHO_MS, null);
-    if (!bruto) return null;
+    if (!bruto) return nada;
     const texto = bruto.toString('utf8');
-    if (verificarXmlSeguro(texto)) return null;
-    return cnpjDestinatarioDoTexto(texto);
+    if (verificarXmlSeguro(texto)) return nada;
+    return {
+      cnpj: cnpjDestinatarioDoTexto(texto),
+      uf: ufDestinatarioDoTexto(texto),
+    };
   } catch {
-    return null;
+    return nada;
   }
 }
 
 tratar('boas-vindas', async (): Promise<EstadoBoasVindas | null> => {
   if (abertoPeloInstalador) return null;
   const c = await lerConfig();
-  if (cnpjDaConfig(c.cnpjEmpresa)) return null;
-  const [perfis, pasta, cnpjs] = await Promise.all([
+  const temCnpj = cnpjDaConfig(c.cnpjEmpresa) !== null;
+  const temUf = empresaDaConfig(c).uf !== null;
+  if (temCnpj && temUf) return null;
+  const [perfis, pasta, destinatarios] = await Promise.all([
     lerPerfis(),
     lerPastaDestino(),
     Promise.all(
-      lerRecentes(c.notasRecentes).map((r) => cnpjDaRecente(r.caminho)),
+      lerRecentes(c.notasRecentes).map((r) => destinatarioDaRecente(r.caminho)),
     ),
   ]);
   return {
     nomePerfil: perfilAtivo(perfis).nome,
     pasta: pasta ?? pastaSugerida(),
     pastaSugerida: pasta === null,
-    cnpjSugerido: cnpjMaisFrequente(cnpjs),
+    cnpjSugerido: cnpjMaisFrequente(destinatarios.map((d) => d.cnpj)),
+    soUf: temCnpj,
+    ufSugerida: ufMaisFrequente(destinatarios.map((d) => d.uf)),
   };
 });
 
@@ -1947,7 +2000,34 @@ tratar(
       cnpj?: unknown;
       nomePerfil?: unknown;
       pasta?: unknown;
+      uf?: unknown;
+      atividade?: unknown;
+      fidelizacao?: unknown;
     };
+    const uf = siglaUf(o.uf);
+    if (!uf)
+      return { status: 'erro', campo: 'uf', mensagem: MENSAGEM_UF_INVALIDA };
+    // Quem já tem o CNPJ e só faltava a UF: grava só a UF.
+    const config = await lerConfig();
+    if (cnpjDaConfig(config.cnpjEmpresa) !== null && texto(o.cnpj) === '') {
+      try {
+        await gravarConfig({ ufEmpresa: uf });
+      } catch (erro) {
+        return {
+          status: 'erro',
+          campo: 'geral',
+          mensagem: `Não foi possível salvar a configuração: ${mensagemDe(erro)}`,
+        };
+      }
+      definirUfDocumentos(uf);
+      avisarTodas('avisos-mudou');
+      avisarTodas('documentos-mudou');
+      return {
+        status: 'ok',
+        perfis: estadoDosPerfis(await lerPerfis()),
+        pasta: await lerPastaDestino(),
+      };
+    }
     const cnpjTexto = texto(o.cnpj);
     const problemaDoCnpj = problemaCnpj(cnpjTexto);
     if (problemaDoCnpj)
@@ -1988,7 +2068,14 @@ tratar(
         ativo.nome = nome;
         await gravarConfig({ perfis: perfisParaGravar(perfis) });
       }
-      await gravarConfig({ cnpjEmpresa: cnpjDaConfig(cnpjTexto) });
+      await gravarConfig({
+        atividadeEmpresa: atividadeDaConfig(o.atividade),
+        fidelizacaoEmpresa: o.fidelizacao === true,
+      });
+      await gravarConfig({
+        ufEmpresa: uf,
+        cnpjEmpresa: cnpjDaConfig(cnpjTexto),
+      });
     } catch (erro) {
       return {
         status: 'erro',
@@ -1998,9 +2085,11 @@ tratar(
     }
     pastasBoasVindas.delete(event.sender.id);
     const estado = estadoDosPerfis(perfis);
+    definirUfDocumentos(uf);
     if (pasta) avisarOutras(event.sender, 'pasta-mudou');
     if (renomear) avisarOutras(event.sender, 'perfis-mudou', estado);
     avisarTodas('avisos-mudou');
+    avisarTodas('documentos-mudou');
     return { status: 'ok', perfis: estado, pasta: await lerPastaDestino() };
   },
 );

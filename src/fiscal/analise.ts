@@ -1,12 +1,18 @@
-// Análise fiscal por item da nota de entrada, para revenda em Sergipe.
-// Lógica pura: recebe o item, a UF do fornecedor e as bases já carregadas
-// (planilha de ST de Sergipe e TIPI) e diz se há ST, qual MVA e qual CFOP de
-// entrada usar, com o porquê. Quando a planilha não basta para decidir, o
-// resultado é "confirmar": a máquina lista o que achou e uma pessoa escolhe.
+// Análise fiscal por item da nota de entrada, na UF da empresa (a que a
+// pessoa informou nas Configurações, seção Empresa). Lógica pura: recebe o
+// item, a UF do fornecedor, a UF da empresa e as bases já carregadas
+// (planilha de ST da UF da empresa e TIPI) e diz se há ST, qual MVA e qual
+// CFOP de entrada usar, com o porquê. Quando a planilha não basta para
+// decidir, o resultado é "confirmar": a máquina lista o que achou e uma
+// pessoa escolhe.
 //
-// Regras (confirmadas pela contabilidade):
-// - Quem decide a ST é a planilha de Sergipe. NCM fora dela = sem ST. O CEST
-//   da nota não prova ST, só ajuda a escolher a linha.
+// Regras:
+// - Quem decide a ST é a planilha da UF da empresa. Busca: pelo NCM nas
+//   linhas que têm NCM; pelo CEST da nota nas linhas sem NCM (abas sem a
+//   coluna, ou a planilha inteira, como a de SP). NCM fora da planilha e
+//   nenhuma linha do CEST = sem ST. Planilha sem nenhuma coluna de NCM e
+//   nota sem CEST: "confirmar" (não dá para procurar). NCM e CEST da nota
+//   apontando para linhas diferentes: "confirmar" com as duas.
 // - O NCM na planilha não basta para o "Sim" (roteiro da contabilidade, 11/2026):
 //   o NCM bate com a linha, a descrição da linha descreve o produto, o
 //   produto é do segmento da aba e, prova dos nove, o CEST da nota. O "Sim"
@@ -20,26 +26,34 @@
 //   segmento: "confirmar", dizendo qual segmento o CEST da nota indica.
 // - O NCM da planilha vale pelo prefixo (4 dígitos podem bastar).
 // - A coluna de MVA é a alíquota de ICMS que veio na nota. Fornecedor do
-//   Simples Nacional (CSOSN, sem pICMS): a coluna é a da alíquota
-//   interestadual esperada (fiscal/aliquotaInterestadual.ts), pela origem e
-//   pelo estado do fornecedor.
+//   Simples Nacional (CSOSN): a MVA das operações internas, pelo Convênio
+//   ICMS 142/18, cláusula décima primeira, § 1º ("Nas hipóteses em que o
+//   contribuinte remetente seja optante pelo Simples Nacional, será aplicada
+//   a MVA prevista para as operações internas").
+//   https://www.confaz.fazenda.gov.br/legislacao/convenios/2018/CV142_18
+// - Planilha que só traz a MVA original (sem as colunas de 4, 7 e 12%): o
+//   app não calcula a MVA ajustada da operação interestadual, porque o
+//   Convênio ICMS 142/18 não traz a fórmula. Mostra a original e pede para
+//   confirmar com a contabilidade.
 // - Alíquota de ICMS da nota diferente da esperada para a origem e os
 //   estados: aviso no item (avisoAliquota); não muda ST, MVA nem CFOP.
 // - Origem (orig): 1, 2, 3 e 8 = importado (4%); 0, 4, 5, 6 e 7 = nacional.
-// - Com ST: CFOP 1403 (fornecedor de SE) ou 2403 (de fora), mesmo sem
-//   retenção pelo fornecedor. Sem ST: 1102 ou 2102.
+// - Com ST: CFOP 1403 (fornecedor da UF da empresa) ou 2403 (de fora),
+//   mesmo sem retenção pelo fornecedor (padrão; confirme com a
+//   contabilidade). Sem ST: 1102 ou 2102.
 // - Autopeças: vale a MVA-ST 1 (regra geral). A MVA-ST 2 (índice de
-//   fidelização) é só para venda com fidelização a montadora, que não é o
-//   caso da loja (ela não tem índice de fidelização). O motor ainda lê a
-//   MVA-ST 2 (mvaAlternativa, só informação); a tela não oferece a troca.
-// - A alíquota interna varia por produto: vem sempre da linha da planilha.
-// - Estados com protocolo/convênio com SE: a nota deveria trazer o ST
-//   retido. É só observação; não muda a ST nem o CFOP.
+//   fidelização) é só para venda com fidelização a montadora. O motor lê a
+//   MVA-ST 2 (mvaAlternativa); a tela só oferece a troca quando a empresa
+//   disse que vende com índice de fidelização (src/previaST.ts).
+// - A alíquota interna varia por produto: vem sempre da linha da planilha,
+//   com o fundo de pobreza do jeito que a planilha escreve (FECOEP, FCP...).
+// - Estados com protocolo/convênio com a UF da empresa: a nota deveria
+//   trazer o ST retido. É só observação; não muda a ST nem o CFOP.
 // - Lubrificantes (Apêndice XIV do Ato COTEPE/ICMS 61/19): NCM que começa
-//   em 2710 ou 3403 e não está na planilha de Sergipe fica "confirmar" se
+//   em 2710 ou 3403 e não está na planilha de ST fica "confirmar" se
 //   o Apêndice XIV foi carregado. A pessoa diz se é lubrificante e se é
 //   derivado ou não derivado de petróleo (apendiceXIV traz as duas opções).
-//   A MVA vem da coluna: fornecedor de SE = Internas; de fora =
+//   A MVA vem da coluna: fornecedor da UF da empresa = Internas; de fora =
 //   Interestaduais e, quando a coluna é dividida (não derivados), a da
 //   alíquota de ICMS da nota (7 ou 12; 4 se importado). Sem o apêndice
 //   carregado, segue a regra geral (sem ST).
@@ -57,6 +71,7 @@ import {
   buscarST,
   linhasDoCest,
   outrasLinhasDoComeco,
+  separarFundo,
   type AliquotaInterna,
   type AliquotaMva,
   type CandidatoST,
@@ -66,6 +81,7 @@ import {
   type TabelaST,
 } from './st';
 import { consultarTipi, type AliquotaIpi, type TabelaTipi } from './tipi';
+import { deUf, emUf, siglaUf } from './uf';
 import {
   aliquotaInterestadualEsperada,
   avisoAliquotaIcms,
@@ -126,7 +142,7 @@ export const SEGMENTO_APENDICE_XIV = 'Apêndice XIV';
 /** Prefixos de NCM de óleos e preparações lubrificantes. */
 const PREFIXOS_LUBRIFICANTE = ['2710', '3403'];
 
-export type StSergipe = 'sim' | 'nao' | 'confirmar';
+export type StEmpresa = 'sim' | 'nao' | 'confirmar';
 export type TipoOrigem = 'importado' | 'nacional';
 
 export interface MvaJogo {
@@ -134,6 +150,12 @@ export interface MvaJogo {
   rotulo: string;
   /** MVA em fração na coluna da alíquota da nota; null se a coluna não é conhecida ou a célula está vazia. */
   valor: number | null;
+  /**
+   * A planilha só traz a MVA original deste jogo, e a coluna é
+   * interestadual: o valor original (fração), para mostrar ao lado do
+   * "confirmar". Ausente nos outros casos.
+   */
+  original?: number | null;
 }
 
 export interface AliquotaInternaItem {
@@ -141,8 +163,10 @@ export interface AliquotaInternaItem {
   texto: string;
   /** ICMS interno em percentual (19 em "19% + 1% (FECOEP)"); null se não deu para separar. */
   aliquota: number | null;
-  /** FECOEP em percentual; 0 quando a linha não tem; null se não deu para separar. */
-  fecoep: number | null;
+  /** Fundo de pobreza em percentual; 0 quando a linha não tem; null se não deu para separar. */
+  fundo: number | null;
+  /** Nome do fundo como a planilha escreve ("FECOEP", "FCP"); vazio quando ela não diz. */
+  nomeFundo: string;
 }
 
 export interface ProtocoloItem {
@@ -177,7 +201,7 @@ export interface CandidatoAnalise {
   linhaPlanilha: number;
   /** Alíquota interna da linha; null quando a linha não tem a coluna. */
   aliquotaInterna: AliquotaInternaItem | null;
-  /** Acordos com SE da linha; null quando a aba não tem as colunas de estados. */
+  /** Acordos com a UF da planilha; null quando a aba não tem as colunas de estados. */
   protocolos: ProtocoloST[] | null;
   /** O segmento foi lido com problemas na importação. */
   segmentoIncompleto: boolean;
@@ -204,7 +228,9 @@ export interface AnaliseTipi {
 export interface AnaliseItem {
   nItem: string;
   ncm: string;
-  stSergipe: StSergipe;
+  /** UF da empresa usada na análise (decide o 1 ou o 2 do CFOP). */
+  ufEmpresa: string;
+  stEmpresa: StEmpresa;
   candidatos: CandidatoAnalise[];
   /** Segmento da planilha, quando todos os candidatos são do mesmo. */
   segmento: string | null;
@@ -214,12 +240,12 @@ export interface AnaliseItem {
   origem: { codigo: string; tipo: TipoOrigem | null };
   /**
    * Coluna de MVA = alíquota de ICMS da nota, quando é 4, 7 ou 12. No
-   * fornecedor do Simples Nacional (CSOSN, sem pICMS), a da alíquota
-   * esperada (colunaMvaOrigem "esperada").
+   * fornecedor do Simples Nacional (CSOSN), a da operação interna
+   * (colunaMvaOrigem "simples").
    */
   colunaMva: AliquotaMva | null;
   /** De onde veio a coluna de MVA; ausente nas análises de antes deste campo. */
-  colunaMvaOrigem?: 'nota' | 'esperada' | null;
+  colunaMvaOrigem?: 'nota' | 'simples' | null;
   /**
    * Texto da origem da coluna quando ela não veio da nota: "coluna de 12%,
    * pela origem e pelo estado do fornecedor". null: veio da nota (ou não há).
@@ -233,11 +259,11 @@ export interface AnaliseItem {
   mva: number | null;
   /** Rótulo do jogo de onde veio a mva ("MVA-ST", "MVA-ST 1"). */
   mvaRotulo: string | null;
-  /** MVA-ST 2 de Autopeças (fidelização): só informação, a loja não usa. */
+  /** MVA-ST 2 de Autopeças (índice de fidelização); a padrão é a MVA-ST 1. */
   mvaAlternativa: MvaJogo | null;
   /** Alíquota interna da linha escolhida (só com um candidato). */
   aliquotaInterna: AliquotaInternaItem | null;
-  /** Acordos com SE e a UF do fornecedor (só com um candidato, fornecedor de fora). */
+  /** Acordos com a UF da empresa e a UF do fornecedor (só com um candidato, fornecedor de fora). */
   protocolo: ProtocoloItem | null;
   /** CFOP de entrada para revenda; null quando depende de confirmação. */
   cfopSugerido: string | null;
@@ -314,15 +340,20 @@ const CST_ST_RETIDO = new Set(['10', '30', '70', '201', '202', '203']);
 const RE_RESTRICAO =
   /\b(exceto|exclusivamente|somente|apenas|destinad[oa]s?|pr[óo]prios? para|para uso|de uso|utilizad[oa]s?|do tipo|para ve[íi]culos|automotiv|em embalage|acondicionad|de capacidade|com capacidade|inferior|superior|n[ãa]o superior|at[ée] \d)/i;
 
-/** UF da loja: a planilha de ST é a de Sergipe. */
-export const UF_DESTINO_PADRAO = 'SE';
+/** Simples Nacional: a MVA das operações internas (o porquê, com a fonte). */
+export const MOTIVO_MVA_SIMPLES =
+  'fornecedor do Simples Nacional: MVA das operações internas (Convênio ICMS 142/18, cláusula décima primeira, § 1º)';
+
+/** A planilha só traz a MVA original e a operação é interestadual. */
+export const MOTIVO_SO_MVA_ORIGINAL =
+  'a planilha só traz a MVA original; o app não calcula a MVA ajustada da operação interestadual (o Convênio ICMS 142/18 não traz a fórmula): confirme com a sua contabilidade';
 
 export function analisarItem(
   item: ItemFiscal,
   ufEmitente: string,
   base: BaseAnalise,
-  /** UF do destinatário da nota; vazio ou ausente: SE. */
-  ufDestino: string = UF_DESTINO_PADRAO,
+  /** UF da empresa (Configurações, seção Empresa): a da planilha de ST. */
+  ufEmpresa: string,
 ): AnaliseItem {
   const motivos: string[] = [];
   const pendencias: string[] = [];
@@ -330,33 +361,37 @@ export function analisarItem(
   const ncm = item.NCM.replace(/\D/g, '');
   const cestNota = formatarCest(item.CEST);
   const uf = ufEmitente.trim().toUpperCase();
-  const deSergipe = uf === 'SE';
+  const empresa = ufEmpresa.trim().toUpperCase();
+  const siglaEmpresa = siglaUf(empresa);
+  /** "de São Paulo" (ou "da UF da empresa", se a sigla não for conhecida). */
+  const daUf = siglaEmpresa ? deUf(siglaEmpresa) : 'da UF da empresa';
+  const naUf = siglaEmpresa ? emUf(siglaEmpresa) : 'na UF da empresa';
+  const mesmaUf = uf !== '' && uf === empresa;
   const origem = lerOrigem(item.orig, pendencias);
   const aliquota = numero(item.pICMS);
   const aliquotaEsperada = aliquotaInterestadualEsperada(
     uf,
-    ufDestino.trim() || UF_DESTINO_PADRAO,
+    empresa,
     item.orig,
   );
   const avisoAliquota = avisoAliquotaIcms(item, aliquotaEsperada);
-  const colunaEsperada: AliquotaMva | null =
-    aliquotaEsperada?.operacao === 'interestadual'
+  // Simples Nacional (o item tem CSOSN): vale a MVA das operações internas
+  // (Convênio ICMS 142/18, cláusula décima primeira, § 1º), também para
+  // comparar com a MVA que o fornecedor reteve.
+  const simples = !!item.CSOSN?.trim();
+  const colunaEsperada: AliquotaMva | null = simples
+    ? 'interna'
+    : aliquotaEsperada?.operacao === 'interestadual'
       ? (String(aliquotaEsperada.aliquota) as AliquotaMva)
       : null;
-  // Simples Nacional: o item tem CSOSN e não destaca ICMS. A coluna de MVA
-  // vem da alíquota esperada (origem e estado do fornecedor).
-  const simples = !!item.CSOSN?.trim() && aliquota === null;
   const daNota = colunaDaAliquota(aliquota);
-  const colunaMva = daNota ?? (simples ? colunaEsperada : null);
-  const colunaMvaOrigem: AnaliseItem['colunaMvaOrigem'] = daNota
-    ? 'nota'
-    : colunaMva
-      ? 'esperada'
+  const colunaMva: AliquotaMva | null = simples ? 'interna' : daNota;
+  const colunaMvaOrigem: AnaliseItem['colunaMvaOrigem'] = simples
+    ? 'simples'
+    : daNota
+      ? 'nota'
       : null;
-  const textoColunaMva =
-    colunaMvaOrigem === 'esperada'
-      ? `coluna de ${colunaMva}%, pela origem e pelo estado do fornecedor`
-      : null;
+  const textoColunaMva = simples ? MOTIVO_MVA_SIMPLES : null;
   const tipi = analisarTipi(ncm, item, base.tipi ?? null);
   const doCest: LinhaDoCest[] =
     cestNota === null
@@ -374,13 +409,14 @@ export function analisarItem(
   if (tipi.aviso) pendencias.push(tipi.aviso);
 
   const resultado = (
-    stSergipe: StSergipe,
+    stEmpresa: StEmpresa,
     candidatos: CandidatoAnalise[],
     extra: Partial<AnaliseItem> = {},
   ): AnaliseItem => ({
     nItem: item.nItem ?? '',
     ncm,
-    stSergipe,
+    ufEmpresa: empresa,
+    stEmpresa,
     candidatos,
     segmento: null,
     cest: null,
@@ -415,10 +451,44 @@ export function analisarItem(
   const incompletos = new Set(
     (base.segmentosIncompletos ?? []).map(chaveSegmento),
   );
-  const candidatos = busca.candidatos.map((c) =>
-    candidato(c, colunaMva, colunaEsperada, incompletos),
-  );
+  const paraCandidato = (c: CandidatoST) =>
+    candidato(c, colunaMva, colunaEsperada, incompletos);
+  const candidatos = busca.candidatos.map(paraCandidato);
   const indicioST = indicioDeST(item);
+  const linhasST = Array.isArray(base.st) ? base.st : base.st.linhas;
+  const temLinhaComNcm = linhasST.some((l) => l.ncm !== '');
+  const segmentosSemNcm = [
+    ...new Set(linhasST.filter((l) => l.ncm === '').map((l) => l.segmento)),
+  ];
+  // Linhas do CEST da nota: as que só têm CEST (aba sem NCM) entram como
+  // candidatas quando o NCM não achou nada; com o NCM apontando para outra
+  // linha, entram todas, para a pessoa escolher entre as duas.
+  const doCestLinhas = cestNota === null ? [] : linhasDoCest(base.st, cestNota);
+  let peloCest = false;
+  let divergencia = false;
+  if (doCestLinhas.length > 0) {
+    if (candidatos.length === 0) {
+      const soCest = doCestLinhas.filter((l) => l.ncm === '');
+      if (soCest.length > 0) {
+        peloCest = true;
+        candidatos.push(
+          ...soCest.map((l) =>
+            paraCandidato({ linha: l, digitos: 0, cestConfere: true }),
+          ),
+        );
+      }
+    } else if (!candidatos.some((c) => c.cestConfere)) {
+      divergencia = true;
+      const ja = new Set(
+        candidatos.map((c) => `${c.segmento}:${c.linhaPlanilha}`),
+      );
+      for (const l of doCestLinhas)
+        if (!ja.has(`${l.segmento}:${l.linhaPlanilha}`))
+          candidatos.push(
+            paraCandidato({ linha: l, digitos: 0, cestConfere: true }),
+          );
+    }
+  }
 
   const apendice = base.combustiveis ?? null;
   if (
@@ -429,7 +499,7 @@ export function analisarItem(
     motivos.push(MOTIVO_APENDICE_XIV);
     if (indicioST) motivos.push(`fornecedor tratou como ST (${indicioST})`);
     const coluna = colunaApendiceXIV(
-      deSergipe,
+      mesmaUf,
       origem.tipo === 'importado',
       aliquota,
     );
@@ -441,15 +511,33 @@ export function analisarItem(
     });
   }
 
+  if (candidatos.length === 0 && cestNota === null && !temLinhaComNcm) {
+    // A planilha não tem coluna de NCM (a de SP, por exemplo): sem o CEST
+    // na nota, não há como procurar.
+    pendencias.push(
+      `a planilha de ST ${daUf} não tem coluna de NCM e a nota não traz o CEST: não dá para procurar o produto; confirme com a sua contabilidade`,
+    );
+    return resultado('confirmar', []);
+  }
+
   if (candidatos.length === 0) {
-    motivos.push('NCM fora da planilha de ST de Sergipe: sem ST');
+    motivos.push(
+      cestNota === null
+        ? `NCM fora da planilha de ST ${daUf}: sem ST`
+        : `NCM e CEST da nota fora da planilha de ST ${daUf}: sem ST`,
+    );
+    if (cestNota === null && segmentosSemNcm.length > 0) {
+      observacoes.push(
+        `${segmentosSemNcm.length === 1 ? 'o segmento' : 'os segmentos'} ${listaE(segmentosSemNcm)} da planilha não ${segmentosSemNcm.length === 1 ? 'tem' : 'têm'} NCM, só CEST, e a nota não traz o CEST: ${segmentosSemNcm.length === 1 ? 'ele não foi conferido' : 'eles não foram conferidos'}`,
+      );
+    }
     if (indicioST) {
       pendencias.push(
-        `fornecedor tratou como ST (${indicioST}), mas o NCM não está na planilha de Sergipe`,
+        `fornecedor tratou como ST (${indicioST}), mas o NCM não está na planilha ${daUf}`,
       );
     }
     return resultado('nao', [], {
-      cfopSugerido: cfop(uf, false),
+      cfopSugerido: cfop(uf, empresa, false),
     });
   }
 
@@ -460,24 +548,38 @@ export function analisarItem(
   let duvidaMva = false;
   const segmentos = [...new Set(candidatos.map((c) => c.segmento))];
 
-  if (candidatos.length > 1) {
+  if (divergencia) {
+    duvidaST = true;
+    const peloNcm = candidatos.filter((c) => c.digitos > 0);
+    const outras = candidatos.filter((c) => c.digitos === 0);
+    motivos.push(
+      `o NCM e o CEST da nota apontam para linhas diferentes da planilha: pelo NCM, ${peloNcm.map((c) => `${c.segmento} linha ${c.linhaPlanilha}`).join(', ')}; pelo CEST (${cestNota}), ${outras.length ? outras.map((c) => `${c.segmento} linha ${c.linhaPlanilha}`).join(', ') : 'nenhuma outra linha'}. Escolher uma`,
+    );
+  } else if (candidatos.length > 1) {
     duvidaST = true;
     motivos.push(
-      `${candidatos.length} linhas da planilha servem para o NCM: escolher uma`,
+      peloCest
+        ? `${candidatos.length} linhas da planilha têm o CEST da nota (${cestNota}): escolher uma`
+        : `${candidatos.length} linhas da planilha servem para o NCM: escolher uma`,
     );
     const pelaNota = candidatos.filter((c) => c.cestConfere);
-    if (pelaNota.length === 1) {
+    if (!peloCest && pelaNota.length === 1) {
       motivos.push(
         `o CEST da nota (${cestNota}) aponta para a linha ${pelaNota[0].linhaPlanilha} de ${pelaNota[0].segmento}`,
       );
     }
+  } else if (peloCest) {
+    motivos.push(
+      `CEST da nota (${cestNota}) na planilha de ST ${daUf}: ${candidatos[0].segmento} (a linha não tem NCM; achada pelo CEST)`,
+    );
   } else {
     motivos.push(
-      `NCM na planilha de ST de Sergipe: ${candidatos[0].segmento}, CEST ${candidatos[0].cest}`,
+      `NCM na planilha de ST ${daUf}: ${candidatos[0].segmento}, CEST ${candidatos[0].cest}`,
     );
   }
 
   for (const c of candidatos) {
+    if (c.digitos === 0) continue; // achada pelo CEST, não pelo NCM
     if (c.digitos < 8) {
       if (RE_RESTRICAO.test(c.descricao)) {
         duvidaST = true;
@@ -517,14 +619,21 @@ export function analisarItem(
         `nota sem CEST: avaliado pelo segmento (${segmentos.join(', ')})`,
       );
     }
-  } else if (!candidatos.some((c) => c.cestConfere)) {
+  } else if (peloCest) {
+    // Já explicado acima (achada pelo CEST, a linha não tem NCM).
+  } else if (divergencia || !candidatos.some((c) => c.cestConfere)) {
+    // Com divergência, as linhas do CEST já entraram como candidatas: a
+    // pessoa escolhe entre a do NCM e a do CEST.
     duvidaST = true;
     const segs = [...new Set(doCest.map((l) => l.segmento))];
     const onde = doCest.length
       ? `indica ${segs.length === 1 ? 'o segmento' : 'os segmentos'} ${segs.join(', ')} (${doCest.map((l) => `${l.segmento}, linha ${l.linhaPlanilha}`).join('; ')})`
       : 'não está na planilha';
     pendencias.push(
-      `CEST da nota (${cestNota}) não bate com a planilha (${candidatos.map((c) => c.cest).join(', ')}); o CEST da nota ${onde}`,
+      `CEST da nota (${cestNota}) não bate com a planilha (${candidatos
+        .filter((c) => c.digitos > 0)
+        .map((c) => c.cest)
+        .join(', ')}); o CEST da nota ${onde}`,
     );
   } else if (candidatos.length === 1) {
     motivos.push(`CEST da nota (${cestNota}) é o da linha`);
@@ -538,9 +647,7 @@ export function analisarItem(
         : `alíquota de ICMS da nota (${fmt(aliquota)}%) não é 4, 7 ou 12: coluna de MVA não definida`,
     );
   } else if (textoColunaMva) {
-    motivos.push(
-      `${textoColunaMva} (Simples Nacional: a nota não destaca ICMS)`,
-    );
+    motivos.push(textoColunaMva);
   } else {
     motivos.push(`coluna de MVA ${colunaMva}% (alíquota de ICMS da nota)`);
   }
@@ -565,7 +672,7 @@ export function analisarItem(
     motivos.push(`fornecedor tratou como ST (${indicioST})`);
   } else {
     motivos.push(
-      'fornecedor não indicou ST na nota; com ST em Sergipe a entrada é 1403/2403 mesmo assim',
+      `fornecedor não indicou ST na nota; com ST ${naUf} a entrada é 1403/2403 mesmo assim (confirme com a sua contabilidade)`,
     );
   }
 
@@ -581,13 +688,18 @@ export function analisarItem(
     if (autopecas) {
       mvaAlternativa = autopecas.alternativa;
       motivos.push(
-        `Autopeças: ${autopecas.padrao.rotulo} (regra geral); ${autopecas.alternativa.rotulo} = ${fmtMva(autopecas.alternativa.valor)} é para fidelização com montadora, não usada pela loja`,
+        `Autopeças: ${autopecas.padrao.rotulo} (regra geral); ${autopecas.alternativa.rotulo} = ${fmtMva(autopecas.alternativa.valor)} é para venda com índice de fidelização a montadora`,
       );
     }
-    if (mva === null) {
+    if (mva === null && jogo?.original != null) {
       duvidaMva = true;
       pendencias.push(
-        `linha ${unico.linhaPlanilha} sem MVA na coluna ${colunaMva}%`,
+        `MVA original ${fmtMva(jogo.original)} (${jogo.rotulo}): ${MOTIVO_SO_MVA_ORIGINAL}`,
+      );
+    } else if (mva === null) {
+      duvidaMva = true;
+      pendencias.push(
+        `linha ${unico.linhaPlanilha} sem MVA na coluna ${textoColuna(colunaMva)}`,
       );
     } else {
       motivos.push(`MVA ${fmtMva(mva)}`);
@@ -602,13 +714,13 @@ export function analisarItem(
       pendencias.push('alíquota interna: confirmar com a contabilidade');
     } else {
       motivos.push(
-        `alíquota interna ${fmt(aliquotaInterna.aliquota)}%${aliquotaInterna.fecoep ? ` + ${fmt(aliquotaInterna.fecoep)}% FECOEP` : ' sem FECOEP'} (${aliquotaInterna.texto})`,
+        `alíquota interna ${fmt(aliquotaInterna.aliquota)}%${aliquotaInterna.fundo ? ` + ${fmt(aliquotaInterna.fundo)}% ${aliquotaInterna.nomeFundo || 'de fundo de pobreza'}` : ' sem fundo de pobreza'} (${aliquotaInterna.texto})`,
       );
     }
-    if (uf && !deSergipe && unico.protocolos) {
+    if (uf && !mesmaUf && unico.protocolos) {
       protocolo = analisarProtocolo(unico.protocolos, uf, item);
       if (protocolo.acordo === null) {
-        observacoes.push('sem protocolo com SE: a loja recolhe');
+        observacoes.push(`sem protocolo com ${empresa}: a empresa recolhe`);
       } else if (!protocolo.stRetidoNaNota) {
         observacoes.push(
           `fornecedor de estado com protocolo (${uf}, ${protocolo.acordo}): a nota deveria trazer ST retido; confira`,
@@ -626,7 +738,7 @@ export function analisarItem(
     aliquotaInterna,
     protocolo,
     // Com a ST certa e só a MVA em dúvida, o CFOP já está decidido.
-    cfopSugerido: duvidaST ? null : cfop(uf, true),
+    cfopSugerido: duvidaST ? null : cfop(uf, empresa, true),
     outrasLinhas,
     semEvidencia,
     sugestaoSemST,
@@ -639,10 +751,10 @@ export function analisarNota(
   itens: Item[],
   ufEmitente: string,
   base: BaseAnalise,
-  ufDestino: string = UF_DESTINO_PADRAO,
+  ufEmpresa: string,
 ): AnaliseItem[] {
   return itens.map((i) =>
-    analisarItem(itemFiscalDe(i), ufEmitente, base, ufDestino),
+    analisarItem(itemFiscalDe(i), ufEmitente, base, ufEmpresa),
   );
 }
 
@@ -681,10 +793,12 @@ function candidato(
     descricao: l.descricao,
     digitos: c.digitos,
     cestConfere: c.cestConfere,
-    mvas: l.jogosMva.map((j) => ({
-      rotulo: j.rotulo,
-      valor: coluna === null ? null : j.porAliquota[coluna],
-    })),
+    mvas: l.jogosMva.map((j) => {
+      const valor = coluna === null ? null : j.porAliquota[coluna];
+      return j.soOriginal && coluna !== null && coluna !== 'interna'
+        ? { rotulo: j.rotulo, valor, original: j.porAliquota.interna }
+        : { rotulo: j.rotulo, valor };
+    }),
     mvasEsperada:
       colunaEsperada === null
         ? null
@@ -702,7 +816,7 @@ function candidato(
 }
 
 /**
- * Coluna do Apêndice XIV para a nota: Internas (fornecedor de SE) ou
+ * Coluna do Apêndice XIV para a nota: Internas (fornecedor da UF da empresa) ou
  * Interestaduais. Quando as interestaduais são divididas, vale a alíquota
  * de ICMS da nota (7 ou 12), ou 4 se o produto é importado.
  */
@@ -713,11 +827,11 @@ export interface ColunaApendiceXIV {
 }
 
 export function colunaApendiceXIV(
-  deSergipe: boolean,
+  mesmaUf: boolean,
   importado: boolean,
   aliquotaNota: number | null,
 ): ColunaApendiceXIV {
-  if (deSergipe) return { operacao: 'interna', aliquota: null };
+  if (mesmaUf) return { operacao: 'interna', aliquota: null };
   const aliquota =
     importado || aliquotaNota === 4
       ? '4'
@@ -789,23 +903,21 @@ function chaveSegmento(s: string): string {
 }
 
 /**
- * "19% + 1% (FECOEP)" -> 19 e 1; "19%" -> 19 e 0. Texto que não segue esse
- * jeito (ou que fala de FECOEP sem separar) fica com os números null.
+ * "19% + 1% (FECOEP)" -> 19, 1 e "FECOEP"; "17%+ 2% (FCP)" -> 17, 2 e "FCP";
+ * "19%" -> 19 e 0. Texto que não segue nenhum dos jeitos de st.ts
+ * (separarFundo) fica com os números null.
  */
 function separarAliquotaInterna(
   a: AliquotaInterna | null,
 ): AliquotaInternaItem | null {
   if (!a) return null;
-  const m =
-    /^(\d+(?:[.,]\d+)?)\s*%\s*(?:\+\s*(\d+(?:[.,]\d+)?)\s*%?\s*(?:\(?\s*FECOE?P\s*\)?)?)?$/i.exec(
-      a.texto.trim(),
-    );
-  if (!m) return { texto: a.texto, aliquota: null, fecoep: null };
-  const n = (t: string) => Number(t.replace(',', '.'));
+  const s = separarFundo(a.texto);
+  if (!s) return { texto: a.texto, aliquota: null, fundo: null, nomeFundo: '' };
   return {
     texto: a.texto,
-    aliquota: n(m[1]),
-    fecoep: m[2] === undefined ? 0 : n(m[2]),
+    aliquota: s.aliquota,
+    fundo: s.fundo?.percentual ?? 0,
+    nomeFundo: s.fundo?.nome ?? '',
   };
 }
 
@@ -851,10 +963,22 @@ function indicioDeST(item: ItemFiscal): string | null {
   return null;
 }
 
-function cfop(uf: string, comST: boolean): string | null {
-  if (!uf) return null;
-  const prefixo = uf === 'SE' ? '1' : '2';
+/** CFOP de revenda: 1 quando o fornecedor é da UF da empresa, 2 quando é de fora. */
+function cfop(uf: string, ufEmpresa: string, comST: boolean): string | null {
+  if (!uf || !ufEmpresa) return null;
+  const prefixo = uf === ufEmpresa ? '1' : '2';
   return prefixo + (comST ? '403' : '102');
+}
+
+/** "12%" ou "da operação interna". */
+function textoColuna(c: AliquotaMva | null): string {
+  return c === 'interna' ? 'da operação interna' : `${c}%`;
+}
+
+function listaE(xs: string[]): string {
+  return xs.length <= 1
+    ? (xs[0] ?? '')
+    : `${xs.slice(0, -1).join(', ')} e ${xs[xs.length - 1]}`;
 }
 
 function analisarTipi(

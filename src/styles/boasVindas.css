@@ -125,6 +125,12 @@
     font-variant-numeric: tabular-nums;
   }
 
+  /* UF e atividade: o seletor do app, na largura do campo do CNPJ. */
+  .boas-vindas__seletor {
+    justify-self: start;
+    min-width: 240px;
+  }
+
   .boas-vindas__entrada:focus {
     outline: none;
     border-color: var(--ps-preto);

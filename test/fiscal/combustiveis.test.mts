@@ -178,16 +178,15 @@ describe('combustíveis: leitor do Apêndice XIV', () => {
     }
   });
 
-  it('UF que não é Sergipe (ou sem UF): recusa', () => {
+  it('lê a UF destinatária de qualquer UF; sem a UF, recusa', () => {
+    // Quem importa compara com a UF da empresa (mensagemOutraUf).
     const bahia = linhas.map((l, i) =>
       i === 4 ? ['UF DESTINATÁRIA/DECLARANTE: BAHIA'] : l,
     );
-    assert.throws(
-      () => lerCombustiveis(lerXlsx(xlsxAbas([{ nome: 'P', linhas: bahia }]))),
-      (e: unknown) =>
-        e instanceof ErroFormato &&
-        e.message ===
-          'Esta planilha de combustíveis é da UF destinatária BAHIA, não de Sergipe.',
+    assert.equal(
+      lerCombustiveis(lerXlsx(xlsxAbas([{ nome: 'P', linhas: bahia }])))
+        .cabecalho.uf,
+      'BAHIA',
     );
     const semUf = linhas.map((l, i) => (i === 4 ? [] : l));
     assert.throws(
@@ -288,15 +287,15 @@ const sim = (lubrificante: 'derivado' | 'nao-derivado') => ({
 
 describe('motor: lubrificante do Apêndice XIV', () => {
   it('2710 sem a planilha de combustíveis: segue sem ST (nada muda)', () => {
-    const r = analisarItem(oleo, 'SP', { st });
-    assert.equal(r.stSergipe, 'nao');
+    const r = analisarItem(oleo, 'SP', { st }, 'SE');
+    assert.equal(r.stEmpresa, 'nao');
     assert.equal(r.cfopSugerido, '2102');
     assert.equal(r.apendiceXIV, null);
   });
 
   it('2710 com a planilha: confirmar, com derivado e não derivado', () => {
-    const r = analisarItem(oleo, 'SP', { st, combustiveis });
-    assert.equal(r.stSergipe, 'confirmar');
+    const r = analisarItem(oleo, 'SP', { st, combustiveis }, 'SE');
+    assert.equal(r.stEmpresa, 'confirmar');
     assert.equal(r.cfopSugerido, null);
     assert.ok(r.motivos.includes(MOTIVO_APENDICE_XIV));
     assert.deepEqual(
@@ -319,13 +318,21 @@ describe('motor: lubrificante do Apêndice XIV', () => {
 
   it('3403 também; outro NCM fora da planilha continua sem ST', () => {
     assert.equal(
-      analisarItem({ ...oleo, NCM: '34031900' }, 'SP', { st, combustiveis })
-        .stSergipe,
+      analisarItem(
+        { ...oleo, NCM: '34031900' },
+        'SP',
+        { st, combustiveis },
+        'SE',
+      ).stEmpresa,
       'confirmar',
     );
     assert.equal(
-      analisarItem({ ...oleo, NCM: '73181500' }, 'SP', { st, combustiveis })
-        .stSergipe,
+      analisarItem(
+        { ...oleo, NCM: '73181500' },
+        'SP',
+        { st, combustiveis },
+        'SE',
+      ).stEmpresa,
       'nao',
     );
   });
@@ -341,13 +348,13 @@ describe('motor: lubrificante do Apêndice XIV', () => {
         ],
       },
     ]);
-    const r = analisarItem(oleo, 'SP', { st: comLinha, combustiveis });
+    const r = analisarItem(oleo, 'SP', { st: comLinha, combustiveis }, 'SE');
     assert.equal(r.apendiceXIV, null);
     assert.equal(r.candidatos.length, 1);
   });
 
   it('fornecedor de fora: derivado na coluna única; não derivado pela alíquota', () => {
-    const r = analisarItem(oleo, 'SP', { st, combustiveis });
+    const r = analisarItem(oleo, 'SP', { st, combustiveis }, 'SE');
     const d = resolverItem(r, 'SP', sim('derivado'));
     assert.equal(d.st, 'sim');
     assert.equal(d.cfop, '2403');
@@ -366,26 +373,41 @@ describe('motor: lubrificante do Apêndice XIV', () => {
       n7.motivo,
       `Apêndice XIV, não derivado de petróleo, MVA 80% (interestadual 7%). ${RESSALVA_APENDICE_XIV}`,
     );
-    const r12 = analisarItem({ ...oleo, pICMS: '12' }, 'MG', {
-      st,
-      combustiveis,
-    });
+    const r12 = analisarItem(
+      { ...oleo, pICMS: '12' },
+      'MG',
+      {
+        st,
+        combustiveis,
+      },
+      'SE',
+    );
     assert.equal(resolverItem(r12, 'MG', sim('nao-derivado')).mva, 0.7);
     assert.equal(resolverItem(r12, 'MG', sim('derivado')).mva, 0.9);
   });
 
   it('importado: coluna "Importação 4%"; alíquota fora de 4, 7, 12: confirmar', () => {
-    const imp = analisarItem({ ...oleo, orig: '1', pICMS: '4' }, 'SP', {
-      st,
-      combustiveis,
-    });
+    const imp = analisarItem(
+      { ...oleo, orig: '1', pICMS: '4' },
+      'SP',
+      {
+        st,
+        combustiveis,
+      },
+      'SE',
+    );
     const r = resolverItem(imp, 'SP', sim('nao-derivado'));
     assert.equal(r.mva, 0.85);
     assert.match(r.motivo, /MVA 85% \(importação 4%\)/);
-    const estranha = analisarItem({ ...oleo, pICMS: '18' }, 'SP', {
-      st,
-      combustiveis,
-    });
+    const estranha = analisarItem(
+      { ...oleo, pICMS: '18' },
+      'SP',
+      {
+        st,
+        combustiveis,
+      },
+      'SE',
+    );
     const e = resolverItem(estranha, 'SP', sim('nao-derivado'));
     assert.equal(e.mva, null);
     assert.equal(e.precisaDeMim, true);
@@ -398,10 +420,15 @@ describe('motor: lubrificante do Apêndice XIV', () => {
   });
 
   it('fornecedor de SE: coluna Internas, CFOP 1403', () => {
-    const r = analisarItem({ ...oleo, pICMS: '19' }, 'SE', {
-      st,
-      combustiveis,
-    });
+    const r = analisarItem(
+      { ...oleo, pICMS: '19' },
+      'SE',
+      {
+        st,
+        combustiveis,
+      },
+      'SE',
+    );
     const d = resolverItem(r, 'SE', sim('derivado'));
     assert.equal(d.cfop, '1403');
     assert.equal(d.mva, 0.5);
@@ -410,7 +437,7 @@ describe('motor: lubrificante do Apêndice XIV', () => {
   });
 
   it('Não é sem ST; outra finalidade não calcula MVA', () => {
-    const r = analisarItem(oleo, 'SP', { st, combustiveis });
+    const r = analisarItem(oleo, 'SP', { st, combustiveis }, 'SE');
     const nao = resolverItem(r, 'SP', {
       escolha: { tipo: 'sem-st' },
       finalidade: revenda,
@@ -427,7 +454,7 @@ describe('motor: lubrificante do Apêndice XIV', () => {
   });
 
   it('decisão lembrada por raiz do CNPJ + código do produto', () => {
-    const r = analisarItem(oleo, 'SP', { st, combustiveis });
+    const r = analisarItem(oleo, 'SP', { st, combustiveis }, 'SE');
     const d = {
       ...sim('nao-derivado'),
       raizCnpj: '12345678',
@@ -449,7 +476,10 @@ describe('motor: lubrificante do Apêndice XIV', () => {
       false,
     );
     // Sem o apêndice carregado, a decisão não acha a opção.
-    assert.equal(decisaoAplicavel(analisarItem(oleo, 'SP', { st }), d), false);
+    assert.equal(
+      decisaoAplicavel(analisarItem(oleo, 'SP', { st }, 'SE'), d),
+      false,
+    );
   });
 });
 

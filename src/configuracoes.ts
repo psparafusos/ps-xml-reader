@@ -2,8 +2,8 @@
 // Documentos (cabeça preta com o filete amarelo, corpo bege, cartões
 // brancos, X no canto do cabeçalho). Abre pela engrenagem da barra preta (tela
 // inicial e tela da nota). Abas à esquerda:
-//   Geral                  pasta de destino, CNPJ da empresa, dias dos
-//                          avisos, verificação online
+//   Geral                  pasta de destino, empresa (CNPJ, UF, atividade,
+//                          fidelização), dias dos avisos, verificação online
 //   Perfis e colunas       os perfis e o editor de colunas (src/editorColunas.ts)
 //   Ferramentas            por perfil: ordem, quais aparecem e os campos do
 //                          rodapé da "ST, MVA e CFOP" (src/nfe/ferramentasPerfil.ts)
@@ -32,6 +32,16 @@ import {
 } from './filtroDecisoes';
 import { ICONES } from './icones';
 import { mascaraCnpj } from './nfe/cnpj';
+import {
+  MOTIVO_SEM_UF,
+  OPCOES_ATIVIDADE,
+  PERGUNTA_FIDELIZACAO,
+  TEXTO_ATIVIDADE,
+  TEXTO_FIDELIZACAO,
+  TEXTO_UF,
+  opcoesUf,
+} from './empresa';
+import type { Atividade } from './fiscal/entrada';
 import { criarMenuEscolha } from './menuEscolha';
 import {
   FERRAMENTAS_PAINEL,
@@ -345,12 +355,62 @@ function abaGeral({ area, status }: Hospede): void {
     });
   });
 
-  // Empresa e avisos
+  // Empresa: CNPJ, UF, atividade e fidelização.
+  const erroEmpresa = caixaErro();
+  const camadaMenus = el('div', 'config__menus');
+  const menus = criarMenuEscolha(camadaMenus);
   const cnpj = el('input', 'config__entrada config__campo-cnpj');
   cnpj.id = 'config-cnpj';
   cnpj.inputMode = 'numeric';
   cnpj.autocomplete = 'off';
   cnpj.maxLength = 18;
+  let uf = '';
+  const selUf = menus.seletor({
+    rotulo: 'UF da empresa',
+    opcoes: opcoesUf(),
+    valor: '',
+    vazio: 'Escolha a UF',
+    classe: 'config__seletor',
+    semDica: true,
+    aoMudar: (v) => {
+      uf = v;
+    },
+  });
+  selUf.botao.id = 'config-uf';
+  let atividade: Atividade = 'comercio';
+  const selAtividade = menus.seletor({
+    rotulo: 'Atividade da empresa',
+    opcoes: OPCOES_ATIVIDADE,
+    valor: atividade,
+    classe: 'config__seletor',
+    semDica: true,
+    aoMudar: (v) => {
+      atividade = v as Atividade;
+    },
+  });
+  selAtividade.botao.id = 'config-atividade';
+  let fidelizacao = false;
+  const linhaFidelizacao = el('div', 'config__fidelizacao');
+  const desenharFidelizacao = () =>
+    linhaFidelizacao.replaceChildren(
+      marcar(
+        'config-fidelizacao',
+        PERGUNTA_FIDELIZACAO,
+        fidelizacao,
+        (v) => {
+          fidelizacao = v;
+        },
+        true,
+      ),
+      el('p', 'documento__nota', TEXTO_FIDELIZACAO),
+    );
+  desenharFidelizacao();
+  const semUf = el('p', 'documento__nota config__sem-uf', MOTIVO_SEM_UF);
+  semUf.hidden = true;
+  const salvarEmpresa = botao(
+    'botao botao--principal botao--pequeno',
+    el('span', '', 'Salvar'),
+  );
   const diasVenc = el('input', 'config__entrada config__campo-dias');
   diasVenc.id = 'config-dias-vencimento';
   diasVenc.type = 'number';
@@ -365,7 +425,7 @@ function abaGeral({ area, status }: Hospede): void {
     'botao botao--principal botao--pequeno',
     el('span', '', 'Salvar'),
   );
-  const campo = (input: HTMLInputElement, rotulo: string, ajuda: string) => {
+  const campo = (input: HTMLElement, rotulo: string, ajuda: string) => {
     const l = el('label', 'config__rotulo', rotulo);
     l.htmlFor = input.id;
     const a = el('span', 'config__ajuda', ajuda);
@@ -373,26 +433,60 @@ function abaGeral({ area, status }: Hospede): void {
     input.setAttribute('aria-describedby', a.id);
     return el('div', 'config__campo', l, input, a);
   };
-  const preencher = (c: ConfigAvisos) => {
+  const preencherEmpresa = (c: ConfigAvisos) => {
     cnpj.value = mascaraCnpj(c.cnpjEmpresa ?? '');
+    uf = c.ufEmpresa ?? '';
+    selUf.definirOpcoes(opcoesUf(), uf);
+    atividade = c.atividadeEmpresa;
+    selAtividade.definirOpcoes(OPCOES_ATIVIDADE, atividade);
+    fidelizacao = c.fidelizacaoEmpresa;
+    desenharFidelizacao();
+    semUf.hidden = c.ufEmpresa !== null;
+  };
+  const preencherAvisos = (c: ConfigAvisos) => {
     diasVenc.value = String(c.diasAvisoVencimento);
     diasAntiga.value = String(c.diasNotaAntiga);
   };
   const numero = (v: string) => (v.trim() === '' ? NaN : Number(v));
+  salvarEmpresa.addEventListener('click', () => {
+    mostrarErro(erroEmpresa, null);
+    if (!uf) {
+      mostrarErro(erroEmpresa, 'Escolha a UF da empresa.');
+      selUf.botao.focus();
+      return;
+    }
+    salvarEmpresa.disabled = true;
+    void window.psApi
+      .gravarConfigAvisos({
+        cnpjEmpresa: cnpj.value,
+        ufEmpresa: uf,
+        atividadeEmpresa: atividade,
+        fidelizacaoEmpresa: fidelizacao,
+      })
+      .then((r) => {
+        if (r.status === 'erro') mostrarErro(erroEmpresa, r.mensagem);
+        else {
+          preencherEmpresa(r.config);
+          status.textContent = 'Empresa salva.';
+        }
+      })
+      .finally(() => {
+        salvarEmpresa.disabled = false;
+      });
+  });
   salvar.addEventListener('click', () => {
     mostrarErro(erroAvisos, null);
     salvar.disabled = true;
     void window.psApi
       .gravarConfigAvisos({
-        cnpjEmpresa: cnpj.value,
         diasAvisoVencimento: numero(diasVenc.value),
         diasNotaAntiga: numero(diasAntiga.value),
       })
       .then((r) => {
         if (r.status === 'erro') mostrarErro(erroAvisos, r.mensagem);
         else {
-          preencher(r.config);
-          status.textContent = 'Empresa e avisos salvos.';
+          preencherAvisos(r.config);
+          status.textContent = 'Avisos salvos.';
         }
       })
       .finally(() => {
@@ -455,15 +549,28 @@ function abaGeral({ area, status }: Hospede): void {
       erroPasta,
     ),
     cartao(
-      'Empresa e avisos da nota',
+      'Empresa',
+      semUf,
       el(
         'div',
-        'config__campos',
+        'config__campos config__campos--empresa',
         campo(
           cnpj,
           'CNPJ da empresa',
           'O destinatário esperado das notas. Nota para outro CNPJ ganha aviso.',
         ),
+        campo(selUf.botao, 'UF da empresa', TEXTO_UF),
+        campo(selAtividade.botao, 'Atividade', TEXTO_ATIVIDADE),
+      ),
+      linhaFidelizacao,
+      el('div', 'documento__acoes', salvarEmpresa),
+      erroEmpresa,
+    ),
+    cartao(
+      'Avisos da nota',
+      el(
+        'div',
+        'config__campos',
         campo(
           diasVenc,
           'Aviso de vencimento (dias)',
@@ -479,6 +586,7 @@ function abaGeral({ area, status }: Hospede): void {
       erroAvisos,
     ),
     cartao('Verificação online', online),
+    camadaMenus,
   );
 
   const carregar = () => {
@@ -489,8 +597,14 @@ function abaGeral({ area, status }: Hospede): void {
     ]).then(([p, c, e]) => {
       if (!vivo || !area.isConnected) return;
       desenharPasta(p);
-      if (document.activeElement?.closest('.config__campos') == null)
-        preencher(c);
+      // Não apaga o que a pessoa está digitando ou escolhendo.
+      const ativo = document.activeElement;
+      if (
+        ativo?.closest('.config__campos--empresa, .config__fidelizacao') == null
+      )
+        preencherEmpresa(c);
+      if (ativo?.closest('.config__campos') == null) preencherAvisos(c);
+
       desenharOnline(e.preferencias);
     });
   };

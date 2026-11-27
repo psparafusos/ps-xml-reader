@@ -32,6 +32,7 @@ const valido: InfoDocumento = {
     versao: '0099',
     baixadoEm: '2026-11-09T12:00:00.000Z',
   },
+  uf: 'SE',
 };
 
 const com = (mudanca: Record<string, unknown>) => ({ ...valido, ...mudanca });

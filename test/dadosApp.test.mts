@@ -226,6 +226,8 @@ describe('backup: exportar e importar', () => {
         ['perfis', true, 'Conferente, Fiscal'],
         ['ferramentas', true, '1 perfil ajustado'],
         ['cnpj', true, '11.222.333/0001-81'],
+        // Config sem a UF, a atividade e a fidelização: não veio.
+        ['empresa', false, ''],
         ['diasVencimento', true, '10'],
         // Não estava no config.json: não veio.
         ['diasAntiga', false, ''],

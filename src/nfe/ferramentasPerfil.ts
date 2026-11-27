@@ -26,7 +26,7 @@ export const FERRAMENTAS_PAINEL = [
     id: ID_FERRAMENTA_ST,
     titulo: 'ST, MVA e CFOP',
     descricao:
-      'Diz se cada item tem ST em Sergipe, a MVA e o CFOP de entrada, e grava nas anotações.',
+      'Diz se cada item tem ST na UF da empresa, a MVA e o CFOP de entrada, e grava nas anotações.',
   },
   {
     id: ID_FERRAMENTA_CFOPS,

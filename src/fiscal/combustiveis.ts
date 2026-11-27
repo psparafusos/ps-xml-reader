@@ -16,8 +16,9 @@
 // fixa. Sem mesclas, um título vale até o próximo título da mesma linha.
 //
 // Recusa (ErroFormato, o documento anterior fica como estava): sem a linha
-// "APÊNDICE XIV", UF destinatária que não é Sergipe, ou o apêndice sem os
-// dois grupos e os valores.
+// "APÊNDICE XIV", cabeçalho sem a UF destinatária, ou o apêndice sem os
+// dois grupos e os valores. A UF destinatária precisa ser a da empresa:
+// quem importa compara (fiscal/documentos.ts, mensagemOutraUf).
 
 import { ErroFormato, MENSAGEM_SEM_APENDICE } from './documentos';
 import { letraColuna, type Aba, type ValorCelula } from './xlsx';
@@ -36,7 +37,7 @@ export const ALIQUOTAS_INTERESTADUAIS: readonly AliquotaInterestadual[] = [
 export interface GrupoLubrificante {
   /** Título do grupo como está na planilha. */
   titulo: string;
-  /** MVA das operações internas (fornecedor de SE), em fração. */
+  /** MVA das operações internas (fornecedor da UF da empresa), em fração. */
   interna: number | null;
   /**
    * Interestaduais numa coluna só: a MVA dela. null quando a coluna está
@@ -54,7 +55,7 @@ export interface GrupoLubrificante {
 export interface CabecalhoCombustiveis {
   /** "002"; vazio quando a planilha não diz. */
   versao: string;
-  /** "SERGIPE", como está na planilha. */
+  /** "SERGIPE", "SÃO PAULO"..., como está na planilha. */
   uf: string;
   /** Início dos efeitos ("01/05/2023"); vazio quando a planilha não diz. */
   vigencia: string;
@@ -172,11 +173,7 @@ export function lerCombustiveis(abas: Aba[]): TabelaCombustiveis {
   }
   if (!cabecalho.uf)
     recusar(
-      'o cabeçalho não diz a UF destinatária ("UF DESTINATÁRIA/DECLARANTE: SERGIPE").',
-    );
-  if (semAcento(cabecalho.uf).toUpperCase() !== 'SERGIPE')
-    throw new ErroFormato(
-      `Esta planilha de combustíveis é da UF destinatária ${cabecalho.uf}, não de Sergipe.`,
+      'o cabeçalho não diz a UF destinatária ("UF DESTINATÁRIA/DECLARANTE: ...").',
     );
   if (!temAto) notas.push('cabeçalho sem "ATO COTEPE/ICMS 61/19"');
   if (!cabecalho.versao) notas.push('cabeçalho sem a versão');

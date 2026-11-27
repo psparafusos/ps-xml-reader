@@ -123,6 +123,12 @@
     gap: var(--esp-3);
   }
 
+  /* Empresa: a pergunta da fidelização (interruptor) e o que ela muda. */
+  .config__fidelizacao {
+    display: grid;
+    gap: var(--esp-1);
+  }
+
   .config__campo {
     display: grid;
     gap: var(--esp-1);

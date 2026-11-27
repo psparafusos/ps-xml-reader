@@ -16,7 +16,8 @@
 
 import { botao, el, icone, marcaEstado } from './dom';
 import { perguntar } from './dialogos';
-import { NOME_DOCUMENTO } from './fiscal/documentos';
+import { NOME_DOCUMENTO, ufDocumentos } from './fiscal/documentos';
+import { deUf, emUf } from './fiscal/uf';
 import { problemasPorAba, rotuloDocumento } from './leituraDocumentos';
 import { seloVisivel, textoVersaoNova } from './estadoDocumentos';
 import { ICONES } from './icones';
@@ -75,18 +76,24 @@ export interface OpcoesAreaDocumentos {
   resultado?: ResultadoImportarDocumento;
 }
 
-const PARA_QUE: Record<TipoDocumento, string> = {
-  st: 'Arquivo .xlsx do Portal Nacional da Substituição Tributária (CONFAZ), página de Sergipe. Necessária para a ferramenta "ST, MVA e CFOP": diz se o produto tem ST em Sergipe e qual MVA usar.',
-  tipi: 'Tabela do IPI da Receita Federal: o tipi.xlsx oficial ou o texto .txt extraído do PDF. Usada para conferir se o NCM existe e a alíquota de IPI da nota.',
-  combustiveis:
-    'Opcional. Planilha .xlsx de combustíveis e lubrificantes do CONFAZ para Sergipe (Ato COTEPE/ICMS 61/19); só o Apêndice XIV (lubrificantes derivados e não derivados de petróleo) é lido. Com ela, item de NCM 2710 ou 3403 fora da planilha de ST pede confirmação na ferramenta "ST, MVA e CFOP".',
-};
+/** Para que serve cada documento; a planilha de ST e a de combustíveis são da UF da empresa. */
+function paraQue(tipo: TipoDocumento): string {
+  const uf = ufDocumentos();
+  const daUf = uf ? deUf(uf) : 'da UF da empresa';
+  const naUf = uf ? emUf(uf) : 'na UF da empresa';
+  if (tipo === 'st')
+    return `Arquivo .xlsx do Portal Nacional da Substituição Tributária (CONFAZ), página ${daUf}. Necessária para a ferramenta "ST, MVA e CFOP": diz se o produto tem ST ${naUf} e qual MVA usar.`;
+  if (tipo === 'combustiveis')
+    return `Opcional. Planilha .xlsx de combustíveis e lubrificantes do CONFAZ ${uf ? `para ${uf}` : 'da UF da empresa'} (Ato COTEPE/ICMS 61/19); só o Apêndice XIV (lubrificantes derivados e não derivados de petróleo) é lido. Com ela, item de NCM 2710 ou 3403 fora da planilha de ST pede confirmação na ferramenta "ST, MVA e CFOP".`;
+  return 'Tabela do IPI da Receita Federal: o tipi.xlsx oficial ou o texto .txt extraído do PDF. Usada para conferir se o NCM existe e a alíquota de IPI da nota.';
+}
 
 const ROTULO_VERIFICACAO: Record<ResultadoVerificacao['estado'], string> = {
   atualizado: 'Atualizado',
   nova: 'Versão nova disponível',
   'sem-conexao': 'Sem conexão',
   'nao-verificou': 'Não consegui verificar',
+  'sem-pagina': 'Atualizar indisponível',
 };
 
 const dataHora = (iso: string) => {
@@ -525,6 +532,18 @@ export function montarAreaDocumentos(
       );
       acoes.push(b);
     }
+    if (r.estado === 'sem-pagina') {
+      // UF sem página no portal (ou não informada): o Atualizar fica
+      // apagado, e o motivo é o detalhe ao lado.
+      const b = botao(
+        'botao botao--principal botao--pequeno',
+        icone(...ICONES.salvar),
+        el('span', '', 'Atualizar'),
+      );
+      b.disabled = true;
+      b.setAttribute('aria-describedby', `verificacao-${tipo}`);
+      acoes.push(b);
+    }
     if (r.estado === 'nao-verificou' || r.estado === 'sem-conexao') {
       const b = botao(
         'botao botao--claro botao--pequeno',
@@ -537,22 +556,24 @@ export function montarAreaDocumentos(
       );
       acoes.push(b);
     }
+    const frase = el(
+      'p',
+      '',
+      // O detalhe quase sempre já começa pelo rótulo ("Atualizado: ...").
+      ...(r.detalhe.startsWith(ROTULO_VERIFICACAO[r.estado])
+        ? [el('strong', '', r.detalhe)]
+        : [el('strong', '', `${ROTULO_VERIFICACAO[r.estado]}. `), r.detalhe]),
+      el(
+        'span',
+        'documento__quando',
+        ` Verificado em ${dataHora(r.verificadoEm)}.`,
+      ),
+    );
+    frase.id = `verificacao-${tipo}`;
     return el(
       'div',
       `documento__verificacao documento__verificacao--${r.estado}`,
-      el(
-        'p',
-        '',
-        // O detalhe quase sempre já começa pelo rótulo ("Atualizado: ...").
-        ...(r.detalhe.startsWith(ROTULO_VERIFICACAO[r.estado])
-          ? [el('strong', '', r.detalhe)]
-          : [el('strong', '', `${ROTULO_VERIFICACAO[r.estado]}. `), r.detalhe]),
-        el(
-          'span',
-          'documento__quando',
-          ` Verificado em ${dataHora(r.verificadoEm)}.`,
-        ),
-      ),
+      frase,
       acoes.length > 0 && el('div', 'documento__acoes', ...acoes),
     );
   }
@@ -725,7 +746,7 @@ export function montarAreaDocumentos(
       ),
       arquivo,
       avisoReimportar,
-      el('p', 'documento__para-que', PARA_QUE[tipo]),
+      el('p', 'documento__para-que', paraQue(tipo)),
       info &&
         el(
           'dl',
@@ -1150,8 +1171,11 @@ export function montarAreaDocumentos(
               el(
                 'li',
                 '',
-                el('strong', '', 'Planilha de ST de Sergipe'),
-                ': baixe o .xlsx mais recente na página de Sergipe do Portal Nacional da Substituição Tributária (CONFAZ). Sem ela, a ferramenta "ST, MVA e CFOP" não roda.',
+                el('strong', '', NOME_DOCUMENTO.st),
+                `: baixe o .xlsx mais recente na página ${(() => {
+                  const uf = ufDocumentos();
+                  return uf ? deUf(uf) : 'da UF da empresa';
+                })()} do Portal Nacional da Substituição Tributária (CONFAZ). Sem ela, a ferramenta "ST, MVA e CFOP" não roda.`,
               ),
               el(
                 'li',

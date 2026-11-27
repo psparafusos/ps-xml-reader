@@ -110,7 +110,8 @@ const item = (p: Partial<ItemFiscal>): ItemFiscal => ({
   CFOP: '6102',
   ...p,
 });
-const analise = (p: Partial<ItemFiscal>) => analisarItem(item(p), 'SP', { st });
+const analise = (p: Partial<ItemFiscal>) =>
+  analisarItem(item(p), 'SP', { st }, 'SE');
 const revenda = { escolha: null, finalidade: 'revenda' as const };
 
 describe('evidências: quando o fornecedor reteve ST', () => {
@@ -170,7 +171,7 @@ describe('evidências: quando o fornecedor reteve ST', () => {
 describe('evidências: o caso da nota de material de construção', () => {
   it('tubo de PVC 3917 sem CEST e com CST 00: Confirmar, sugestão Sem ST', () => {
     const a = analise({ xProd: 'TUBO PVC LIGACAO 40CM' });
-    assert.equal(a.stSergipe, 'confirmar');
+    assert.equal(a.stEmpresa, 'confirmar');
     assert.equal(a.semEvidencia, true);
     assert.equal(a.sugestaoSemST, true);
     assert.equal(a.cfopSugerido, null);
@@ -192,7 +193,7 @@ describe('evidências: o caso da nota de material de construção', () => {
 
   it('anel de borracha 4016.93.00 sem CEST e com CST 00: idem', () => {
     const a = analise({ NCM: '40169300', xProd: 'ANEL BORRACHA ESGOTO 100' });
-    assert.equal(a.stSergipe, 'confirmar');
+    assert.equal(a.stEmpresa, 'confirmar');
     assert.equal(a.sugestaoSemST, true);
     assert.equal(previaItem(a, 'SP', revenda).precisaDeMim, true);
   });
@@ -206,7 +207,7 @@ describe('evidências: o caso da nota de material de construção', () => {
       vBCST: '320.00',
       vST: '25.60',
     });
-    assert.equal(a.stSergipe, 'sim');
+    assert.equal(a.stEmpresa, 'sim');
     assert.equal(a.semEvidencia, false);
     const p = previaItem(a, 'SP', revenda);
     assert.equal(p.st, 'sim');
@@ -218,13 +219,13 @@ describe('evidências: o caso da nota de material de construção', () => {
 
   it('CEST da linha e sem ST retida: Sim (o CEST é a evidência)', () => {
     const a = analise({ CEST: '0100200' });
-    assert.equal(a.stSergipe, 'sim');
+    assert.equal(a.stEmpresa, 'sim');
     assert.equal(previaItem(a, 'SP', revenda).cfop, '2403');
   });
 
   it('sem CEST, mas com ST retida antes (CST 60): Confirmar (CEST obrigatório)', () => {
     const a = analise({ CST: '60', vBCSTRet: '80.00', vICMSSTRet: '6.40' });
-    assert.equal(a.stSergipe, 'confirmar');
+    assert.equal(a.stEmpresa, 'confirmar');
     assert.equal(a.semCestComRetencao, true);
     assert.equal(a.sugestaoSemST, false);
     assert.match(
@@ -235,7 +236,7 @@ describe('evidências: o caso da nota de material de construção', () => {
 
   it('sem CEST, CST 60 sem valor: Confirmar sem sugestão', () => {
     const a = analise({ CST: '60' });
-    assert.equal(a.stSergipe, 'confirmar');
+    assert.equal(a.stEmpresa, 'confirmar');
     assert.equal(a.semEvidencia, true);
     assert.equal(a.sugestaoSemST, false);
     assert.equal(textoSugestaoSemST(a), null);
@@ -247,7 +248,7 @@ describe('evidências: o caso da nota de material de construção', () => {
 
   it('CEST de outro segmento: Confirmar mostrando os dois, sem sugestão', () => {
     const a = analise({ CEST: '1000600' });
-    assert.equal(a.stSergipe, 'confirmar');
+    assert.equal(a.stEmpresa, 'confirmar');
     assert.equal(a.sugestaoSemST, false);
     assert.equal(a.semEvidencia, false);
     const motivo = previaItem(a, 'SP', revenda).motivo;
@@ -257,17 +258,31 @@ describe('evidências: o caso da nota de material de construção', () => {
       motivo,
       /indica o segmento Construcao \(Construcao, linha 5\)/,
     );
-    const ev = linhasEvidencia(a);
-    assert.equal(
-      ev[3],
-      'CEST da nota: diferente. A nota traz 10.006.00 (é de Construcao, linha 5); a linha tem 01.002.00.',
+    // NCM e CEST apontam para linhas diferentes: as duas entram para a
+    // pessoa escolher.
+    assert.deepEqual(
+      a.candidatos.map((c) => [c.segmento, c.linhaPlanilha]),
+      [
+        ['Autopecas', 5],
+        ['Construcao', 5],
+      ],
     );
   });
 
-  it('CEST de outra linha do mesmo segmento: Confirmar', () => {
+  it('CEST de outra linha do mesmo segmento: Confirmar com as duas linhas', () => {
     const a = analise({ CEST: '0100700' });
-    assert.equal(a.stSergipe, 'confirmar');
-    assert.match(linhasEvidencia(a)[3], /é de Autopecas, linha 6/);
+    assert.equal(a.stEmpresa, 'confirmar');
+    assert.deepEqual(
+      a.candidatos.map((c) => [c.segmento, c.linhaPlanilha]),
+      [
+        ['Autopecas', 5],
+        ['Autopecas', 6],
+      ],
+    );
+    assert.match(
+      a.pendencias.join(' '),
+      /CEST da nota \(01\.007\.00\) não bate.*Autopecas, linha 6/,
+    );
   });
 
   it('linhas curtas do quadro', () => {
@@ -345,7 +360,9 @@ describe('evidências: o caso da nota de material de construção', () => {
       item({ nItem: '4', CEST: '1000600' }),
     ];
     const pendentes = itens
-      .map((i) => previaItem(analisarItem(i, 'SP', { st }), 'SP', revenda))
+      .map((i) =>
+        previaItem(analisarItem(i, 'SP', { st }, 'SE'), 'SP', revenda),
+      )
       .filter((p) => p.precisaDeMim)
       .map((p) => p.nItem);
     assert.deepEqual(pendentes, ['1', '2', '4']);
@@ -406,7 +423,7 @@ describe('evidências: ensinar e lembrar', () => {
     assert.equal(lida.motivo, 'não é do segmento Autopecas');
 
     const segunda = analise({ nItem: '7' });
-    assert.equal(segunda.stSergipe, 'confirmar');
+    assert.equal(segunda.stEmpresa, 'confirmar');
     const ini = decisaoInicial('1', segunda, lida);
     assert.equal(ini.lembrada, true);
     const p = previaItem(segunda, 'SP', ini.decisao, ini.lembrada);

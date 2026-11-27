@@ -54,7 +54,7 @@ const item = (p: Partial<ItemFiscal>): ItemFiscal => ({
   ...p,
 });
 const analise = (p: Partial<ItemFiscal>, uf = 'SP') =>
-  analisarItem(item(p), uf, { st });
+  analisarItem(item(p), uf, { st }, 'SE');
 const revenda = { escolha: null, finalidade: 'revenda' as Finalidade };
 
 describe('entrada: CFOP pela tabela da loja', () => {
@@ -68,6 +68,7 @@ describe('entrada: CFOP pela tabela da loja', () => {
     ]);
     assert.deepEqual(tabela, [
       ['revenda', '1102', '1403', '2102', '2403'],
+      ['industrializacao', '1101', '1401', '2101', '2401'],
       ['uso-consumo', '1556', '1407', '2556', '2407'],
       ['bonificacao', '1910', '1910', '2910', '2910'],
       ['ativo', '1551', '1551', '2551', '2551'],
@@ -196,7 +197,7 @@ describe('entrada: item a item', () => {
         ignoradas: [],
       },
     };
-    const a = analisarItem(item({ NCM: '73181500' }), 'SP', { st, tipi });
+    const a = analisarItem(item({ NCM: '73181500' }), 'SP', { st, tipi }, 'SE');
     const r = resolverItem(a, 'SP', revenda);
     assert.deepEqual(r.observacoesTipi, ['NCM não existe na TIPI']);
     assert.equal(r.precisaDeMim, false);

@@ -33,7 +33,11 @@ async function casosRascunhos(ctx) {
     fs.writeFileSync(
       path.join(dados, 'config.json'),
       JSON.stringify(
-        { pastaDestino: destino, cnpjEmpresa: '12345678000195' },
+        {
+          pastaDestino: destino,
+          cnpjEmpresa: '12345678000195',
+          ufEmpresa: 'SE',
+        },
         null,
         2,
       ),

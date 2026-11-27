@@ -4,6 +4,44 @@ O que mudou em cada versão do PS Reader, da mais nova para a mais antiga.
 O detalhe de cada mudança está no [manual](docs/manual.md) e nas mensagens
 de commit (`git log`).
 
+## Não lançada
+
+- **Empresa de qualquer UF**: a tela de boas-vindas e a seção **Empresa**
+  das Configurações pedem a UF da empresa (obrigatória, com a sugestão da
+  UF do destinatário das notas recentes), a atividade (comércio ou
+  indústria) e se a empresa vende com índice de fidelização de montadora.
+  Quem já tinha o CNPJ gravado vê uma tela que pede só a UF; até responder,
+  a ferramenta ST, MVA e CFOP fica apagada com o motivo.
+- **CFOP pela UF da empresa**: o 1 ou o 2 do CFOP compara a UF do
+  fornecedor com a da empresa (antes era Sergipe fixo: numa empresa de SP, o
+  fornecedor de SP recebia 2xxx).
+- **Finalidade Industrialização**: 1101/2101 sem ST e 1401/2401 com ST; é a
+  que vem marcada na indústria. Com ST e fornecedor de outra UF, o item cita
+  o Convênio ICMS 142/18, cláusula nona, III, e a MVA fica a confirmar com a
+  contabilidade.
+- **Fidelização**: com "sim", os itens de Autopeças deixam escolher a
+  MVA-ST 2, com as duas à mostra; com "não", tudo como antes.
+- **Planilha de ST da UF da empresa**: os nomes levam a UF ("Planilha de ST
+  de São Paulo"); a planilha (ou o Apêndice XIV) de outra UF é recusada com
+  as duas UFs; o Atualizar usa a página da UF no portal do CONFAZ e fica
+  apagado, com o motivo, para a UF sem página. Planilhas sem coluna de NCM
+  (como a de SP) são achadas pelo CEST da nota; NCM e CEST apontando para
+  linhas diferentes viram "confirmar" com as duas. Leiaute diferente do
+  portal (RS) e arquivo grande demais (MS) são recusados dizendo o motivo.
+  Carregue a planilha de novo para a busca pelo CEST valer nas abas sem NCM.
+- **Fundo de pobreza** com o nome que a planilha usa (FECOEP, FCP,
+  FECOP...), também quando o texto está só na coluna de especificação.
+- **MVA original**: planilha que só traz a MVA original não preenche mais as
+  colunas de 4, 7 e 12% com ela; o item mostra a original e pede para
+  confirmar a ajustada com a contabilidade (o Convênio ICMS 142/18 não traz
+  a fórmula).
+- **Simples Nacional**: fornecedor do Simples usa a MVA das operações
+  internas (Convênio ICMS 142/18, cláusula décima primeira, § 1º), também
+  para comparar com a MVA retida. Antes era a da alíquota interestadual
+  esperada.
+- A regra "com ST, a entrada é 1403/2403 mesmo sem retenção" continua o
+  padrão, com o texto "confirme com a sua contabilidade".
+
 ## Versão 1.2.13
 
 - **Coluna Código da casa** na Conferência: com o cadastro do sistema de

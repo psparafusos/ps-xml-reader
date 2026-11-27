@@ -40,18 +40,28 @@ abrir: até 30 MB, com limite por parte e no total do arquivo compactado.
 
 ### Tela de boas-vindas
 
-Na primeira abertura normal, quando o `config.json` não tem o CNPJ da loja
-(instalação nova, ou atualização de uma versão que tinha o CNPJ no código),
-a janela mostra a tela de boas-vindas antes da tela inicial
+Na primeira abertura normal, quando o `config.json` não tem o CNPJ da
+empresa (instalação nova, ou atualização de uma versão que tinha o CNPJ no
+código), a janela mostra a tela de boas-vindas antes da tela inicial
 (`src/boasVindas.ts`). O app que o instalador abre (`--squirrel-firstrun`) e
 os eventos do Squirrel não mostram: ela fica para a primeira abertura normal.
 
-- **CNPJ da loja** (obrigatório): 14 dígitos, com ou sem máscara, conferido
-  com os dígitos verificadores. Serve para conferir se as notas abertas são
-  da loja (aviso de nota de outra empresa). Com notas recentes, a tela
-  sugere o CNPJ de destinatário que mais aparece nelas; a sugestão só
-  preenche o campo com **Usar este CNPJ** e nada é gravado antes do
-  **Começar**.
+- **CNPJ da empresa** (obrigatório): 14 dígitos, com ou sem máscara,
+  conferido com os dígitos verificadores. Serve para conferir se as notas
+  abertas são da empresa (aviso de nota de outra empresa). Com notas
+  recentes, a tela sugere o CNPJ de destinatário que mais aparece nelas; a
+  sugestão só preenche o campo com **Usar este CNPJ** e nada é gravado antes
+  do **Começar**.
+- **UF da empresa** (obrigatória): decide o CFOP de entrada (fornecedor da
+  mesma UF, 1; de fora, 2) e qual planilha de ST vale. Com notas recentes, a
+  tela sugere a UF do destinatário que mais aparece nelas, do mesmo jeito
+  (**Usar esta UF**).
+- **Atividade**: comércio (padrão) ou indústria. Muda a finalidade que vem
+  marcada na ferramenta ST, MVA e CFOP: comércio, Revenda; indústria,
+  Industrialização.
+- **A empresa vende com índice de fidelização de montadora
+  (concessionária)?**: não (padrão) ou sim. Com sim, a ferramenta deixa
+  escolher a MVA-ST 2 nos itens de Autopeças.
 - **Nome do perfil** (opcional): o do perfil em uso; na instalação nova, o
   nome do usuário do Windows.
 - **Pasta de destino** (opcional): a gravada, ou a sugerida
@@ -59,11 +69,16 @@ os eventos do Squirrel não mostram: ela fica para a primeira abertura normal.
 - **Documentos de referência**: só um link para as Configurações, sem
   obrigação.
 
-Sem CNPJ válido a tela não sai (nem com Esc); fechar o app continua valendo.
-Um arquivo aberto por duplo clique ou arrastado para a janela com a tela
-aberta fica guardado e abre depois do Começar. Quem atualiza não perde
-perfis, pastas nem decisões: o Começar grava só o CNPJ (e o nome do perfil
-ou a pasta, se mudaram).
+Sem CNPJ e UF válidos a tela não sai (nem com Esc); fechar o app continua
+valendo. Um arquivo aberto por duplo clique ou arrastado para a janela com a
+tela aberta fica guardado e abre depois do Começar. Quem atualiza não perde
+perfis, pastas nem decisões: o Começar grava só a empresa (e o nome do
+perfil ou a pasta, se mudaram).
+
+Quem já tem o CNPJ gravado e não tem a UF (versão de antes da UF) vê uma
+tela só, **Falta a UF da empresa**, que pede só a UF, com a mesma sugestão, e
+**Salvar**. Até responder, a ferramenta ST, MVA e CFOP fica apagada com o
+motivo ("Informe a UF da empresa..."), com o atalho para as Configurações.
 
 ### Tela inicial
 
@@ -819,9 +834,17 @@ inicial, e pelo atalho da ferramenta ST quando falta a planilha. O app vem
 sem documentos; na primeira vez a aba explica o que carregar e para quê. Um
 cartão por documento:
 
-- **Planilha de ST de Sergipe**: o `.xlsx` da página de Sergipe do Portal
-  Nacional da Substituição Tributária (CONFAZ). Necessária para a ferramenta
-  ST, MVA e CFOP.
+- **Planilha de ST da UF da empresa** (o nome leva a UF: "Planilha de ST de
+  São Paulo"): o `.xlsx` da página da UF no Portal Nacional da Substituição
+  Tributária (CONFAZ). Necessária para a ferramenta ST, MVA e CFOP. A
+  planilha que diz ser de outra UF ("Unidade Federada Destinatária /
+  Declarante", a da maioria das abas) é recusada com as duas UFs na
+  mensagem; a aba que declara outra UF (há uma assim no arquivo oficial de
+  PE) entra como problema de leitura. Algumas UFs não têm coluna de NCM (SP,
+  PE, PR e GO, em 27/11/2026): as linhas são achadas pelo CEST da nota. A
+  planilha de MS passa do limite de leitura (64 MB descomprimida) e a do RS
+  tem outro leiaute: o app recusa dizendo o motivo e sugere conferir com a
+  contabilidade.
 - **TIPI**: o `tipi.xlsx` da página da TIPI no site da Receita Federal, ou o
   texto `.txt` extraído do PDF. Sem ela, a ferramenta roda sem conferir NCM
   e IPI.
@@ -829,7 +852,7 @@ cartão por documento:
   planilha do CONFAZ com os apêndices empilhados numa aba só; o app acha o
   Apêndice XIV, os grupos (derivado e não derivado de petróleo), as colunas
   Internas e Interestaduais e as alíquotas, e guarda versão, UF e vigência.
-  Arquivo sem o apêndice, ou de UF que não é Sergipe, é recusado. Com ele
+  Arquivo sem o apêndice, ou de UF que não é a da empresa, é recusado. Com ele
   carregado, NCM 2710 e 3403 fora da planilha de ST vira "confirmar" na
   ferramenta.
 - **Cadastro do sistema de gestão**: opcional. Um `.json` que a loja
@@ -875,7 +898,7 @@ com o texto ao lado.
 Ao importar, o arquivo é lido e conferido antes de trocar o anterior:
 
 - **Arquivo errado**: o app diz o que ele parece ("Este arquivo parece a
-  planilha de combustíveis (Ato COTEPE), não a de ST de Sergipe"; "parece a
+  planilha de combustíveis (Ato COTEPE), não a planilha de ST de São Paulo"; "parece a
   TIPI: carregue no cartão da TIPI") e o que fazer, em destaque. Nenhum dado
   é usado e o documento anterior continua carregado.
 - **Planilha de ST com segmento não lido** (aba de segmento sem o cabeçalho
@@ -900,8 +923,12 @@ agora** e a opção **Verificar ao abrir o app** (também desligada). Nada roda 
 segundo plano fora disso. A rede fica só no processo principal, com tempo
 limite e uma requisição por documento:
 
-- Planilha de ST: lê a página do CONFAZ de Sergipe, acha a maior "Versão 00XX"
-  e compara pelo número (a 0018 e a 0019 têm a mesma vigência). Com versão
+- Planilha de ST: lê a página da UF da empresa no Portal Nacional da
+  Substituição Tributária, acha a maior "Versão 00XX" e compara pelo número
+  (a 0018 e a 0019 de Sergipe têm a mesma vigência). Têm página, em
+  27/11/2026: AP, BA, ES, GO, MS, PA, PE, PI, PR, RS, SC, SE e SP. Para as
+  outras UFs (e enquanto a UF da empresa não foi informada) o **Atualizar**
+  fica apagado com o motivo; carregar o arquivo continua valendo. Com versão
   nova, a tela inicial mostra "v0020 disponível" e o cartão oferece
   **Atualizar**: o app baixa (só de endereço https do CONFAZ ou do gov.br,
   sem seguir redirecionamento), lê numa pasta temporária com a mesma
@@ -914,18 +941,22 @@ limite e uma requisição por documento:
   navegador**.
 
 O resultado de cada documento é "atualizado", "versão nova disponível", "sem
-conexão" ou "não consegui verificar". Falha de rede nunca interrompe o app.
+conexão", "não consegui verificar" ou "Atualizar indisponível" (UF sem
+página). Falha de rede nunca interrompe o app.
 
 ### Ferramenta ST, MVA e CFOP
 
-Primeira ferramenta do painel de conferência. Precisa da planilha de ST
-carregada; sem ela, mostra "Carregue a planilha de ST de Sergipe" com atalho
-para os documentos. **Rodar** analisa os itens (o círculo de processando só
+Primeira ferramenta do painel de conferência. Precisa da UF da empresa e da
+planilha de ST dessa UF carregada; sem a UF, fica apagada com "Informe a UF
+da empresa..." e o atalho para as Configurações; sem a planilha, mostra
+"Carregue a planilha de ST de São Paulo" (com a UF da empresa) e o atalho
+para os documentos; com a planilha de outra UF, diz as duas UFs. **Rodar** analisa os itens (o círculo de processando só
 aparece se passar de meio segundo) e abre a prévia numa janela própria, porque
 a tabela não cabe no painel.
 
-A prévia tem uma linha por item: descrição, NCM, **ST em Sergipe** (sim, não
-ou confirmar), segmento e CEST, MVA, CFOP sugerido, finalidade e motivo. O
+A prévia tem uma linha por item: descrição, NCM, **ST** na UF da empresa
+(sim, não ou confirmar), segmento e CEST, MVA, CFOP sugerido, finalidade e
+motivo. O
 filtro **Só os que precisam de mim** deixa só o que pede decisão. O que vem da
 TIPI (NCM que não existe, IPI diferente: "conferir exceções") aparece como
 observação, não como erro.
@@ -980,9 +1011,28 @@ observação, não como erro.
   ou não derivado de petróleo, e a MVA vem da coluna (interna,
   interestadual ou pela alíquota da nota), com a ressalva da contabilidade
   no motivo.
-- **Autopeças**: vale só a MVA-ST 1, e o motivo diz "MVA-ST 1 (regra geral;
-  a loja não tem índice de fidelização)". A MVA-ST 2 é só para fidelização
-  com montadora, que a loja não tem.
+- **Busca na planilha**: pelo NCM nas linhas que têm NCM; pelo CEST da nota
+  nas linhas sem NCM (abas sem a coluna, ou a planilha inteira, como a de
+  SP). Planilha sem nenhuma coluna de NCM e nota sem CEST: "confirmar" (não
+  dá para procurar). Planilha com NCM e abas sem NCM, nota sem CEST e NCM
+  fora: sem ST, com a observação de quais segmentos não foram conferidos.
+  NCM e CEST da nota apontando para linhas diferentes: "confirmar" com as
+  duas linhas para escolher.
+- **Autopeças**: vale a MVA-ST 1, e o motivo diz "MVA-ST 1 (regra geral; a
+  empresa não vende com índice de fidelização)". Com a resposta "sim" à
+  fidelização (Configurações, seção Empresa), a célula da MVA vira um
+  seletor com as duas (MVA-ST 1 e MVA-ST 2, cada uma com o valor); a
+  escolha fica lembrada com a decisão do produto.
+- **Fundo de pobreza**: a alíquota interna vem da linha da planilha com o
+  fundo do jeito que a UF escreve ("19% + 1% (FECOEP)", "17%+ 2% (FCP)",
+  "27% + 2% FECOP"...), e o motivo mostra o nome lido. Quando a planilha
+  traz só o número (0,22) e o texto na coluna "Especificação Alíq. Interna",
+  vale o texto.
+- **MVA original**: algumas UFs (SP, BA, SC, PE...) trazem só a MVA original,
+  sem as colunas de 4, 7 e 12%. O app não calcula a MVA ajustada da operação
+  interestadual: o Convênio ICMS 142/18 não traz a fórmula (o cálculo vem da
+  legislação de cada UF e dos protocolos). O item mostra "confirmar: MVA
+  original 40% (confirme a MVA ajustada com a sua contabilidade)".
 - **Alíquota interestadual esperada** (src/fiscal/aliquotaInterestadual.ts):
   pela UF do emitente, pela UF do destinatário e pela origem do item
   (`orig`). Mesma UF: operação interna, não se aplica. Origem 1, 2, 3 ou 8:
@@ -995,10 +1045,10 @@ observação, não como erro.
   nacional, diz também que os 4% valem só para as origens 1, 2, 3 e 8).
   Itens sem ICMS destacado (Simples Nacional, isentos, ST já retido) não
   são comparados. O app avisa, não decide: a ST, a MVA e o CFOP não mudam.
-- **Fornecedor do Simples Nacional** (item com CSOSN, sem `pICMS`) e
-  produto com ST: a coluna de MVA da planilha é a da alíquota esperada, e a
-  coluna MVA mostra de onde ela veio ("coluna de 12%, pela origem e pelo
-  estado do fornecedor").
+- **Fornecedor do Simples Nacional** (item com CSOSN) e produto com ST: vale
+  a MVA das operações internas (a coluna da interna, ou a MVA original),
+  pelo Convênio ICMS 142/18, cláusula décima primeira, § 1º. A coluna MVA
+  mostra o porquê, e a MVA retida pelo fornecedor é comparada com essa.
 - **MVA retida pelo fornecedor**: com a linha da planilha certa (o app
   decidiu ou a pessoa confirmou) e na revenda, a MVA da nota (`pMVAST`) é
   comparada com a da planilha na coluna da alíquota esperada, as duas com 2
@@ -1012,13 +1062,15 @@ observação, não como erro.
 - **Dicas**: cabeçalhos, botões e o selo "lembrado" têm dica no visual do
   app, que abre depois de 400 ms com o mouse ou com o foco do teclado (o
   foco vale mais que o mouse) e fecha com Esc.
-- **Finalidade** por item (padrão revenda), de um item ou de vários marcados
-  de uma vez. CFOP pela tabela da loja (1 = emitente de Sergipe, 2 = de
-  fora):
+- **Finalidade** por item (padrão: Revenda no comércio, Industrialização na
+  indústria), de um item ou de vários marcados de uma vez. CFOP de entrada
+  (1 = emitente da UF da empresa, 2 = de fora; tabela de CFOP do Convênio
+  s/nº de 1970):
 
   | Finalidade           | Sem ST    | Com ST    |
   | -------------------- | --------- | --------- |
   | Revenda              | 1102/2102 | 1403/2403 |
+  | Industrialização     | 1101/2101 | 1401/2401 |
   | Uso e consumo        | 1556/2556 | 1407/2407 |
   | Bonificação          | 1910/2910 | 1910/2910 |
   | Ativo imobilizado    | 1551/2551 | 1551/2551 |
@@ -1027,7 +1079,13 @@ observação, não como erro.
 
   A MVA só é calculada na revenda; nas outras finalidades com ST aparece
   "confirmar com a contabilidade", menos na devolução de cliente, que não
-  tem MVA (a coluna fica "-").
+  tem MVA (a coluna fica "-"). Na industrialização com fornecedor de outra
+  UF, o motivo cita o Convênio ICMS 142/18, cláusula nona, III (a ST não se
+  aplica à mercadoria de outra UF para emprego em industrialização como
+  matéria-prima, produto intermediário ou material de embalagem, desde que
+  a indústria não comercialize o mesmo bem). Com ST, a entrada é 1403/2403
+  mesmo sem retenção pelo fornecedor; é o padrão do app, e o motivo pede
+  para confirmar com a contabilidade.
 
 - **Nota de devolução**: o app lê a finalidade da NF-e (`finNFe`) e as
   notas referenciadas (`NFref/refNFe`). Com `finNFe` 4, a ferramenta abre
@@ -1195,10 +1253,13 @@ foco vai para o conteúdo; aberta pelo cartão de um documento, o foco segue
 para o cartão. Seis abas:
 
 - **Geral**: a pasta de destino (a mesma do "Salvando em", com
-  **Trocar pasta...** e **Abrir pasta no Explorer**); **Empresa e avisos da
-  nota**: CNPJ da loja (obrigatório, sem valor padrão), **Aviso de vencimento
-  (dias)** (padrão 15) e **Nota antiga (dias)** (padrão 30), as chaves
-  `cnpjEmpresa`, `diasAvisoVencimento` e `diasNotaAntiga` do `config.json`;
+  **Trocar pasta...** e **Abrir pasta no Explorer**); **Empresa**: CNPJ da
+  empresa (obrigatório, sem valor padrão), **UF da empresa** (obrigatória),
+  **Atividade** (comércio ou indústria) e a pergunta da fidelização de
+  montadora, as chaves `cnpjEmpresa`, `ufEmpresa`, `atividadeEmpresa` e
+  `fidelizacaoEmpresa` do `config.json` (vão no backup); **Avisos da
+  nota**: **Aviso de vencimento (dias)** (padrão 15) e **Nota antiga
+  (dias)** (padrão 30), as chaves `diasAvisoVencimento` e `diasNotaAntiga`;
   e a **Verificação online**, com **Verificar ao abrir o app**.
 - **Perfis e colunas**: os perfis e **Abrir o editor de colunas** (ver
   Perfis de configuração).
@@ -1388,7 +1449,8 @@ src/
   renderer.ts        monta a tela a partir do objeto Nota
   editorColunas.ts   painel Editar colunas (lista, arrastar, anotações extras, prévia)
   dom.ts             utilitários de DOM (el, icone, botao)
-  boasVindas.ts      tela de boas-vindas (CNPJ da loja, perfil e pasta na primeira abertura)
+  boasVindas.ts      tela de boas-vindas (CNPJ e UF da empresa, atividade, fidelização, perfil e pasta)
+  empresa.ts         UF, atividade e fidelização da empresa (config.json) e a sugestão da UF
   nfe/cnpj.ts        CNPJ: dígitos verificadores, destinatário no texto e sugestão das notas
   declarations.d.ts  tipos globais (window.psApi)
   nfe/config.ts      personalização da conferência: tipo, padrão, validação e migração
@@ -1426,7 +1488,9 @@ src/
   importacaoTela.ts  motivo da opção e resumo do Gerar XML de importação
   rolagemArea.ts     rolagem da área do documento: barras próprias e zoom pelo cursor
   fiscal/xlsx.ts     leitor mínimo de .xlsx (com fiscal/zip.ts)
-  fiscal/st.ts       planilha de ST de Sergipe (Portal ST do CONFAZ)
+  fiscal/st.ts       planilha de ST da UF da empresa (Portal ST do CONFAZ)
+  fiscal/uf.ts       UFs: nome, artigo e a página de cada uma no portal
+
   fiscal/tipi.ts     TIPI: texto do PDF e tipi.xlsx
   fiscal/combustiveis.ts lubrificantes do Apêndice XIV (Ato COTEPE/ICMS 61/19)
   fiscal/analise.ts  análise fiscal por item (ST, MVA, CFOP de revenda, TIPI)

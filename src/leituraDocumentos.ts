@@ -11,9 +11,12 @@
 import type { RelatorioCombustiveis } from './fiscal/combustiveis';
 import {
   MENSAGEM_SEM_APENDICE,
+  aPlanilhaST,
+  ufDocumentos,
   type InfoDocumento,
   type TipoDocumento,
 } from './fiscal/documentos';
+import { PAGINA_ST_UF, deUf, nomeUf } from './fiscal/uf';
 import type { ResultadoVerificacao } from './fiscal/online';
 import type { RelatorioST } from './fiscal/st';
 import type { RelatorioTipi } from './fiscal/tipi';
@@ -56,9 +59,12 @@ export interface LeituraDocumento {
 
 // ---------- planilha de ST ----------
 
-/** Linhas que a planilha traz sem NCM ou sem CEST (combos, totais): ficam fora da busca de propósito. */
+/**
+ * Linhas que a planilha traz sem NCM (achadas só pelo CEST da nota) ou sem
+ * CEST (combos, totais, fora da busca): de propósito, não são problema.
+ */
 const ST_IGNORADO: [RegExp, string][] = [
-  [/^NCM vazio$/, 'linhas de produto sem NCM'],
+  [/^NCM vazio$/, 'linhas de produto sem NCM (achadas só pelo CEST da nota)'],
   [/^linha sem CEST$/, 'linhas sem CEST (combos, títulos, observações)'],
 ];
 const ST_CONVERSAO = /lida como percentual/;
@@ -100,7 +106,7 @@ export function leituraST(
   for (const a of r.abas)
     for (const n of a.notas) {
       if (n.startsWith('aba sem coluna NCM'))
-        ignorar('abas sem coluna NCM (ficam fora da busca por NCM)', a.aba);
+        ignorar('abas sem coluna NCM (achadas só pelo CEST da nota)', a.aba);
       else if (n.startsWith('aba sem colunas de MVA'))
         ignorar('abas sem colunas de MVA', a.aba);
       else observacoes.push(`${a.aba}: ${n}.`);
@@ -360,8 +366,7 @@ export function reconhecerArquivo(
   return 'texto';
 }
 
-const NOME_RECONHECIDO: Record<Reconhecido, string> = {
-  st: 'a planilha de ST de Sergipe',
+const NOME_RECONHECIDO: Record<Exclude<Reconhecido, 'st'>, string> = {
   tipi: 'a TIPI',
   combustiveis: 'a planilha de combustíveis (Ato COTEPE)',
   nfe: 'um XML de NF-e',
@@ -371,12 +376,31 @@ const NOME_RECONHECIDO: Record<Reconhecido, string> = {
   texto: 'um texto de outro assunto',
 };
 
-const ONDE_BAIXAR: Record<TipoDocumento, string> = {
-  st: 'Baixe o .xlsx mais recente na página de Sergipe do Portal Nacional da Substituição Tributária (CONFAZ) e use Carregar no cartão da planilha de ST.',
+/** "a planilha de ST de São Paulo" e os outros, com a UF da empresa. */
+function nomeReconhecido(r: Reconhecido): string {
+  return r === 'st' ? aPlanilhaST() : NOME_RECONHECIDO[r];
+}
+
+/** Onde baixar a planilha de ST da UF da empresa. */
+function ondeBaixarST(): string {
+  const uf = ufDocumentos();
+  if (!uf)
+    return 'Informe a UF da empresa nas Configurações, seção Empresa. Depois baixe o .xlsx mais recente na página da UF da empresa no Portal Nacional da Substituição Tributária (CONFAZ) e use Carregar no cartão da planilha de ST.';
+  if (!PAGINA_ST_UF[uf])
+    return `${nomeUf(uf)} não tem página no Portal Nacional da Substituição Tributária (CONFAZ). Se a contabilidade tiver a planilha no leiaute do portal, use Carregar no cartão da planilha de ST.`;
+  return `Baixe o .xlsx mais recente na página ${deUf(uf)} do Portal Nacional da Substituição Tributária (CONFAZ) e use Carregar no cartão da planilha de ST.`;
+}
+
+const ONDE_BAIXAR: Record<Exclude<TipoDocumento, 'st'>, string> = {
   tipi: 'Baixe o tipi.xlsx na página da TIPI no site da Receita Federal (ou use o texto extraído do PDF) e use Carregar no cartão da TIPI.',
   combustiveis:
     'Baixe a planilha de combustíveis e lubrificantes (Ato COTEPE/ICMS 61/19) na página de MVA de combustíveis do CONFAZ e use Carregar no cartão de combustíveis e lubrificantes.',
 };
+
+/** Onde baixar cada documento (o de ST, na página da UF da empresa). */
+export function ondeBaixarDocumento(tipo: TipoDocumento): string {
+  return tipo === 'st' ? ondeBaixarST() : ONDE_BAIXAR[tipo];
+}
 
 /** Arquivo que não é o esperado: o que ele parece e o que fazer. */
 export function mensagemArquivoErrado(
@@ -388,18 +412,19 @@ export function mensagemArquivoErrado(
       mensagem:
         r === 'combustiveis' || r === 'planilha' || r === 'texto'
           ? MENSAGEM_SEM_APENDICE
-          : `Este arquivo parece ${NOME_RECONHECIDO[r]}: não parece a planilha de combustíveis (falta a aba do Apêndice XIV).`,
+          : `Este arquivo parece ${nomeReconhecido(r)}: não parece a planilha de combustíveis (falta a aba do Apêndice XIV).`,
       oQueFazer: ONDE_BAIXAR.combustiveis,
     };
-  const nomeEsperado = esperado === 'st' ? 'a de ST de Sergipe' : 'a TIPI';
+  const ondeBaixar = esperado === 'st' ? ondeBaixarST() : ONDE_BAIXAR[esperado];
+  const nomeEsperado = esperado === 'st' ? aPlanilhaST() : 'a TIPI';
   if (r === 'st' && esperado === 'tipi')
     return {
-      mensagem: 'Este arquivo parece a planilha de ST de Sergipe, não a TIPI.',
+      mensagem: 'Este arquivo parece a planilha de ST, não a TIPI.',
       oQueFazer: 'Carregue no cartão da planilha de ST.',
     };
   if (r === 'tipi' && esperado === 'st')
     return {
-      mensagem: 'Este arquivo parece a TIPI, não a planilha de ST de Sergipe.',
+      mensagem: `Este arquivo parece a TIPI, não ${aPlanilhaST()}.`,
       oQueFazer: 'Carregue no cartão da TIPI.',
     };
   if (r === 'pdf' && esperado === 'tipi')
@@ -409,12 +434,12 @@ export function mensagemArquivoErrado(
     };
   if (r === esperado)
     return {
-      mensagem: `Este arquivo parece ${NOME_RECONHECIDO[r]}, mas não foi possível ler nenhuma linha dele (o leiaute pode ter mudado).`,
-      oQueFazer: `${ONDE_BAIXAR[esperado]} Se o erro continuar com o arquivo oficial, avise para ajustar a leitura.`,
+      mensagem: `Este arquivo parece ${nomeReconhecido(r)}, mas não foi possível ler nenhuma linha dele (o leiaute pode ter mudado).`,
+      oQueFazer: `${ondeBaixar} Se o erro continuar com o arquivo oficial, avise para ajustar a leitura.`,
     };
   return {
-    mensagem: `Este arquivo parece ${NOME_RECONHECIDO[r]}, não ${nomeEsperado}.`,
-    oQueFazer: ONDE_BAIXAR[esperado],
+    mensagem: `Este arquivo parece ${nomeReconhecido(r)}, não ${nomeEsperado}.`,
+    oQueFazer: ondeBaixar,
   };
 }
 

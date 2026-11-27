@@ -108,10 +108,16 @@ describe('leitura da planilha de ST', () => {
     assert.deepEqual(
       l.ignorados.map((g) => [g.motivo, g.onde]),
       [
-        ['linhas de produto sem NCM', ['Autopecas']],
+        [
+          'linhas de produto sem NCM (achadas só pelo CEST da nota)',
+          ['Autopecas'],
+        ],
         ['linhas sem CEST (combos, títulos, observações)', ['Bebidas frias']],
         ['abas sem colunas de MVA', ['Água mineral', 'Bebidas frias']],
-        ['abas sem coluna NCM (ficam fora da busca por NCM)', ['Água mineral']],
+        [
+          'abas sem coluna NCM (achadas só pelo CEST da nota)',
+          ['Água mineral'],
+        ],
       ],
     );
   });
@@ -253,7 +259,7 @@ describe('reconhecer arquivo errado', () => {
     assert.equal(reconhecerArquivo(b, abas), 'combustiveis');
     assert.equal(
       mensagemArquivoErrado('st', 'combustiveis').mensagem,
-      'Este arquivo parece a planilha de combustíveis (Ato COTEPE), não a de ST de Sergipe.',
+      'Este arquivo parece a planilha de combustíveis (Ato COTEPE), não a planilha de ST.',
     );
   });
 

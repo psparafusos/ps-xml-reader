@@ -75,7 +75,7 @@ const revenda = { escolha: null, finalidade: 'revenda' as const };
 
 /** A troca como a ferramenta faz: motivo com "decisão da pessoa". */
 function trocar(item: ItemFiscal, escolha: EscolhaST): Decisao {
-  const a = analisarItem(item, UF, { st });
+  const a = analisarItem(item, UF, { st }, 'SE');
   const appDecidiu = decisaoDoApp(a, UF, 'revenda').st !== 'confirmar';
   const motivo = motivoDaEscolha(a, escolha, appDecidiu);
   return { escolha, finalidade: 'revenda', ...(motivo ? { motivo } : {}) };
@@ -102,7 +102,7 @@ const peloArquivo = (d: DecisaoLembrada) =>
   ];
 
 describe('mudar decisão: um "Sim" do app vira "Sem ST"', () => {
-  const a = analisarItem(macaco, UF, { st });
+  const a = analisarItem(macaco, UF, { st }, 'SE');
   const app = decisaoDoApp(a, UF, 'revenda');
   const d = trocar(macaco, { tipo: 'sem-st' });
 
@@ -137,7 +137,7 @@ describe('mudar decisão: um "Sim" do app vira "Sem ST"', () => {
   it('na segunda nota vem lembrada, com a decisão dela', () => {
     const lida = peloArquivo(lembrar(macaco, 'MAC-1', d));
     assert.ok(lida);
-    const segunda = analisarItem({ ...macaco, nItem: '9' }, UF, { st });
+    const segunda = analisarItem({ ...macaco, nItem: '9' }, UF, { st }, 'SE');
     const ini = decisaoInicial('1', segunda, lida);
     assert.equal(ini.lembrada, true);
     const p = previaItem(segunda, UF, ini.decisao, ini.lembrada);
@@ -151,7 +151,7 @@ describe('mudar decisão: um "Sim" do app vira "Sem ST"', () => {
   });
 
   it('desfazer (apagar a decisão) volta ao app', () => {
-    const segunda = analisarItem(macaco, UF, { st });
+    const segunda = analisarItem(macaco, UF, { st }, 'SE');
     const ini = decisaoInicial('1', segunda, null);
     assert.equal(ini.lembrada, false);
     const p = previaItem(segunda, UF, ini.decisao);
@@ -172,7 +172,7 @@ describe('mudar decisão: um "Sim" do app vira "Sem ST"', () => {
 });
 
 describe('mudar decisão: um "Não" (NCM fora da planilha) vira "Outro"', () => {
-  const a = analisarItem(caneta, UF, { st });
+  const a = analisarItem(caneta, UF, { st }, 'SE');
   const app = decisaoDoApp(a, UF, 'revenda');
 
   it('sem linha da planilha: não há "Tem ST" para oferecer', () => {
@@ -224,7 +224,7 @@ describe('mudar decisão: "precisam de você" segue a pessoa', () => {
       vST: '',
     };
     const itens = [macaco, caneta, tubo].map((i) =>
-      analisarItem(i, UF, { st }),
+      analisarItem(i, UF, { st }, 'SE'),
     );
     const pendentes = (ds: Decisao[]) =>
       itens

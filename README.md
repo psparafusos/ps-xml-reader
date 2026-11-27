@@ -46,8 +46,9 @@ Também abre NFC-e, CT-e (DACTE), NFS-e Nacional e ABRASF (DANFSe) e eventos
 Para cada item, a ferramenta diz se tem substituição tributária, a MVA e o
 CFOP de entrada pela finalidade, com as evidências da nota, e grava o CFOP
 numa coluna. Você confirma ou muda qualquer decisão, e o app lembra na
-próxima nota do mesmo fornecedor. Usa a planilha de ST do CONFAZ e a TIPI,
-que você carrega; hoje, com as regras de Sergipe.
+próxima nota do mesmo fornecedor. Usa a planilha de ST do CONFAZ da UF da
+sua empresa e a TIPI, que você carrega; serve a empresa de qualquer UF, de
+comércio ou de indústria.
 
 ![Ferramenta ST, MVA e CFOP com um item para confirmar](docs/imagens/ferramenta-st.png)
 

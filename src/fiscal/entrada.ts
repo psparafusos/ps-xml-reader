@@ -3,16 +3,25 @@
 // com as decisões lembradas, e diz o CFOP de entrada e a MVA de cada item.
 // Lógica pura, sem DOM e sem Electron.
 //
-// CFOP pela tabela da loja (1 = fornecedor de Sergipe, 2 = de fora):
+// CFOP de entrada (1 = fornecedor da UF da empresa, 2 = de fora):
 //   revenda          sem ST 1102/2102, com ST 1403/2403
+//   industrialização sem ST 1101/2101, com ST 1401/2401
 //   uso e consumo    sem ST 1556/2556, com ST 1407/2407
 //   bonificação      1910/2910
 //   ativo imobilizado 1551/2551
 //   outras entradas  1949/2949
 //   devolução de cliente sem ST 1202/2202, com ST 1411/2411
+// Tabela de CFOP: Convênio s/nº de 15/12/1970, Anexo (CFOP vigente),
+// https://www.confaz.fazenda.gov.br/legislacao/ajustes/sinief/cfop_cvsn_70_vigente
+// (1.101/2.101 "Compra para industrialização ou produção rural"; 1.401/2.401
+// a mesma compra "em operação com mercadoria sujeita ao regime de
+// substituição tributária").
 // A MVA só é calculada para revenda; nas outras finalidades com ST, fica
 // "confirmar com a contabilidade", menos na devolução de cliente, que não
-// tem MVA ("-": a tabela da devolução já está confirmada).
+// tem MVA ("-": a tabela da devolução já está confirmada). Na
+// industrialização com fornecedor de outra UF, o item cita o Convênio ICMS
+// 142/18, cláusula nona, III (a ST não se aplica à mercadoria para emprego
+// em industrialização, se a indústria não comercializa o mesmo bem).
 //
 // Decisões lembradas: por raiz do CNPJ do fornecedor (8 dígitos) + código do
 // produto. Valem na próxima nota do mesmo produto se o NCM for o mesmo (e,
@@ -20,6 +29,7 @@
 // na devolução de cliente não é lembrada (o emitente é o cliente).
 
 import type { AnaliseItem, CandidatoAnalise, MvaJogo } from './analise';
+import { deUf, siglaUf } from './uf';
 
 /** Motivo do item que pode ser lubrificante do Apêndice XIV (fiscal/analise.ts). */
 export const MOTIVO_APENDICE_XIV =
@@ -27,9 +37,10 @@ export const MOTIVO_APENDICE_XIV =
 
 /**
  * Autopeças com MVA-ST 1 e MVA-ST 2 (índice de fidelização): a 1 é a padrão.
- * É o único segmento da planilha de Sergipe com a MVA-ST 2, e a loja não tem
- * índice de fidelização. Fica aqui (e não em analise.ts) porque a tela usa:
- * analise.ts puxa o leitor de .xlsx, que só roda no processo principal.
+ * A 2 só vale para quem vende com índice de fidelização a montadora
+ * (Configurações, seção Empresa). Fica aqui (e não em analise.ts) porque a
+ * tela usa: analise.ts puxa o leitor de .xlsx, que só roda no processo
+ * principal.
  */
 export function jogosAutopecas(
   c: Pick<CandidatoAnalise, 'segmento' | 'segmentoOficial' | 'mvas'>,
@@ -61,6 +72,7 @@ export const RESSALVA_APENDICE_XIV =
 
 export const FINALIDADES = [
   'revenda',
+  'industrializacao',
   'uso-consumo',
   'bonificacao',
   'ativo',
@@ -71,6 +83,7 @@ export type Finalidade = (typeof FINALIDADES)[number];
 
 export const ROTULO_FINALIDADE: Record<Finalidade, string> = {
   revenda: 'Revenda',
+  industrializacao: 'Industrialização',
   'uso-consumo': 'Uso e consumo',
   bonificacao: 'Bonificação',
   ativo: 'Ativo imobilizado',
@@ -78,7 +91,19 @@ export const ROTULO_FINALIDADE: Record<Finalidade, string> = {
   devolucao: 'Devolução de cliente',
 };
 
+/** Atividade da empresa (Configurações, seção Empresa). */
+export type Atividade = 'comercio' | 'industria';
+export const ATIVIDADE_PADRAO: Atividade = 'comercio';
+
+/** Finalidade do comércio; a indústria abre em Industrialização (finalidadePadrao). */
 export const FINALIDADE_PADRAO: Finalidade = 'revenda';
+
+/** Finalidade com que os itens abrem: comércio, Revenda; indústria, Industrialização. */
+export function finalidadePadrao(
+  atividade: Atividade = ATIVIDADE_PADRAO,
+): Finalidade {
+  return atividade === 'industria' ? 'industrializacao' : FINALIDADE_PADRAO;
+}
 
 /** Devolução de cliente: a nota é do cliente, não de um fornecedor. */
 export const FINALIDADE_DEVOLUCAO: Finalidade = 'devolucao';
@@ -93,16 +118,23 @@ export const finalidadeLembravel = (f: Finalidade) =>
 /** finNFe da nota: 4 é devolução. */
 export const FIN_NFE_DEVOLUCAO = '4';
 
-/** Finalidade com que os itens abrem: devolução na nota de devolução. */
-export function finalidadeInicial(finNFe: string | undefined): Finalidade {
+/**
+ * Finalidade com que os itens abrem: devolução na nota de devolução; nas
+ * outras, a da atividade da empresa.
+ */
+export function finalidadeInicial(
+  finNFe: string | undefined,
+  atividade: Atividade = ATIVIDADE_PADRAO,
+): Finalidade {
   return finNFe?.trim() === FIN_NFE_DEVOLUCAO
     ? FINALIDADE_DEVOLUCAO
-    : FINALIDADE_PADRAO;
+    : finalidadePadrao(atividade);
 }
 
 /** Sufixo do CFOP por finalidade: [sem ST, com ST]. */
 const CFOP_FINALIDADE: Record<Finalidade, [string, string]> = {
   revenda: ['102', '403'],
+  industrializacao: ['101', '401'],
   'uso-consumo': ['556', '407'],
   bonificacao: ['910', '910'],
   ativo: ['551', '551'],
@@ -110,14 +142,24 @@ const CFOP_FINALIDADE: Record<Finalidade, [string, string]> = {
   devolucao: ['202', '411'],
 };
 
-/** CFOP de entrada. `deSergipe`: fornecedor de SE (1xxx); senão, de fora (2xxx). */
+/**
+ * CFOP de entrada. `mesmaUf`: o fornecedor é da UF da empresa (1xxx);
+ * senão, de fora (2xxx).
+ */
 export function cfopEntrada(
   finalidade: Finalidade,
-  deSergipe: boolean,
+  mesmaUf: boolean,
   comST: boolean,
 ): string {
-  return (deSergipe ? '1' : '2') + CFOP_FINALIDADE[finalidade][comST ? 1 : 0];
+  return (mesmaUf ? '1' : '2') + CFOP_FINALIDADE[finalidade][comST ? 1 : 0];
 }
+
+/**
+ * Industrialização com ST e fornecedor de outra UF: o que o Convênio ICMS
+ * 142/18 diz, para o item mostrar ao lado do "confirmar".
+ */
+export const MOTIVO_INDUSTRIALIZACAO =
+  'Convênio ICMS 142/18, cláusula nona, III: a ST não se aplica às operações interestaduais que destinem a mercadoria a estabelecimento industrial para emprego em processo de industrialização como matéria-prima, produto intermediário ou material de embalagem, desde que ele não comercialize o mesmo bem; confirme com a sua contabilidade';
 
 /** O que a pessoa escolheu para a ST de um item. */
 export type EscolhaST =
@@ -134,6 +176,11 @@ export type EscolhaST =
 export interface Decisao {
   escolha: EscolhaST | null;
   finalidade: Finalidade;
+  /**
+   * Jogo de MVA escolhido na linha de Autopeças ("MVA-ST 2"), só quando a
+   * empresa vende com índice de fidelização. Ausente: a MVA-ST 1.
+   */
+  mvaJogo?: string;
   /**
    * Por que a pessoa escolheu: "é do segmento Autopeças", "não é do segmento
    * Autopeças" (motivoDaEscolha). Ausente nas decisões antigas e no CFOP
@@ -328,9 +375,10 @@ export function resolverItem(
       escolha?.tipo === 'apendice-xiv'
         ? `${motivoApendiceXIV(escolhido)}${decisao.motivo ? ` (${decisao.motivo})` : ''}`
         : `linha escolhida: ${escolhido.segmento}, CEST ${escolhido.cest}${decisao.motivo ? ` (${decisao.motivo})` : ''}`;
-  } else if (a.stSergipe === 'nao') {
+  } else if (a.stEmpresa === 'nao') {
     st = 'nao';
-    motivo = 'NCM fora da planilha de ST de Sergipe';
+    const sigla = siglaUf(a.ufEmpresa);
+    motivo = `NCM fora da planilha de ST ${sigla ? deUf(sigla) : 'da UF da empresa'}`;
   } else if (a.candidatos.length === 1 && a.cfopSugerido !== null) {
     // Só um candidato e a ST decidida (a dúvida, se houver, é só da MVA).
     st = 'sim';
@@ -340,7 +388,8 @@ export function resolverItem(
     st = 'confirmar';
     motivo =
       a.candidatos.length > 1
-        ? `${a.candidatos.length} linhas da planilha servem: escolher uma`
+        ? (pendencias.find((p) => p.startsWith('CEST da nota')) ??
+          `${a.candidatos.length} linhas da planilha servem: escolher uma`)
         : a.apendiceXIV
           ? MOTIVO_APENDICE_XIV
           : a.semCestComRetencao
@@ -363,6 +412,8 @@ export function resolverItem(
       // Devolução de cliente: sem MVA, e nada a confirmar.
     } else if (finalidade !== 'revenda') {
       mvaTexto = 'confirmar com a contabilidade';
+      if (finalidade === 'industrializacao' && uf && uf !== a.ufEmpresa)
+        motivo = `${motivo}. ${MOTIVO_INDUSTRIALIZACAO}`;
     } else if (candidato.lubrificante) {
       // Apêndice XIV: a coluna já foi escolhida pela análise (interna ou
       // interestadual, e a alíquota quando dividida).
@@ -376,25 +427,30 @@ export function resolverItem(
       mvaPendente = true;
     } else {
       const valores = candidato.mvas.filter((m) => m.valor !== null);
+      const original = candidato.mvas[0]?.original ?? null;
       if (valores.length === 1 && candidato.mvas.length === 1) {
         mva = valores[0].valor;
         mvaTexto = fmtPct(mva!);
+      } else if (candidato.mvas.length === 1 && original !== null) {
+        // Só a MVA original na planilha: o app não calcula a ajustada.
+        mvaTexto = `confirmar: MVA original ${fmtPct(original)} (confirme a MVA ajustada com a sua contabilidade)`;
+        mvaPendente = true;
       } else if (candidato.mvas.length > 1) {
         mvaTexto = `confirmar: ${candidato.mvas
           .map((m) => `${m.rotulo} ${m.valor === null ? '-' : fmtPct(m.valor)}`)
           .join('; ')}`;
         mvaPendente = true;
       } else {
-        mvaTexto = `confirmar (linha sem MVA na coluna ${a.colunaMva}%)`;
+        mvaTexto = `confirmar (linha sem MVA na coluna ${a.colunaMva === 'interna' ? 'da operação interna' : `${a.colunaMva}%`})`;
         mvaPendente = true;
       }
     }
   }
 
   const cfop =
-    st === 'confirmar' || !uf
+    st === 'confirmar' || !uf || !a.ufEmpresa
       ? null
-      : cfopEntrada(finalidade, uf === 'SE', st === 'sim');
+      : cfopEntrada(finalidade, uf === a.ufEmpresa, st === 'sim');
 
   return {
     nItem: a.nItem,
@@ -467,6 +523,7 @@ export function decisaoValida(d: unknown): d is DecisaoLembrada {
   return (
     escolhaOk &&
     (x.motivo === undefined || texto(x.motivo)) &&
+    (x.mvaJogo === undefined || texto(x.mvaJogo)) &&
     FINALIDADES.includes(x.finalidade as Finalidade) &&
     finalidadeLembravel(x.finalidade as Finalidade) &&
     /^\d{8}$/.test(x.raizCnpj ?? '') &&
@@ -481,7 +538,7 @@ export function decisaoValida(d: unknown): d is DecisaoLembrada {
 
 // ---------- CFOP manual ("Outro") ----------
 
-/** CFOP de entrada: 4 dígitos, o primeiro 1 (SE), 2 (outro estado) ou 3 (exterior). */
+/** CFOP de entrada: 4 dígitos, o primeiro 1 (mesma UF), 2 (outra UF) ou 3 (exterior). */
 export function cfopManualValido(v: unknown): v is string {
   return typeof v === 'string' && /^[123]\d{3}$/.test(v);
 }

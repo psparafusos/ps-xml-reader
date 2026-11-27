@@ -2,7 +2,8 @@
 // e do Atualizar por arquivos locais, para testar e fazer as capturas sem
 // rede. Vale só com o app NÃO empacotado e a variável de ambiente
 // PS_READER_ONLINE_SIMULADO apontando para uma pasta com:
-//   pagina-st.html  a página do CONFAZ (links "Versão 00XX" com o .xlsx)
+//   pagina-st.html  a página do CONFAZ (links "Versão 00XX" com o .xlsx),
+//                   servida no endereço da página de qualquer UF
 //   tipi.xlsx       o arquivo da TIPI
 //   <nome>.xlsx     cada planilha que a página aponta, pelo nome no endereço
 // PS_READER_ONLINE_ATRASO_MS (opcional) faz o download andar em 20 pedaços
@@ -11,7 +12,10 @@
 
 import { readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
-import { ARQUIVO_TIPI, PAGINA_ST, type Buscar } from './fiscal/online';
+import { ARQUIVO_TIPI, type Buscar } from './fiscal/online';
+import { PAGINA_ST_UF } from './fiscal/uf';
+
+const PAGINAS_ST = new Set(Object.values(PAGINA_ST_UF));
 
 export function buscaSimulada(empacotado: boolean): Buscar | null {
   const pasta = process.env.PS_READER_ONLINE_SIMULADO;
@@ -22,12 +26,11 @@ export function buscaSimulada(empacotado: boolean): Buscar | null {
   );
   console.warn(`Verificação online simulada com os arquivos de ${pasta}.`);
   return async (url, init) => {
-    const arquivo =
-      url === PAGINA_ST
-        ? 'pagina-st.html'
-        : url === ARQUIVO_TIPI
-          ? 'tipi.xlsx'
-          : path.basename(decodeURIComponent(new URL(url).pathname));
+    const arquivo = PAGINAS_ST.has(url)
+      ? 'pagina-st.html'
+      : url === ARQUIVO_TIPI
+        ? 'tipi.xlsx'
+        : path.basename(decodeURIComponent(new URL(url).pathname));
     const caminho = path.join(pasta, arquivo);
     let dados: Uint8Array;
     let modificado: Date;

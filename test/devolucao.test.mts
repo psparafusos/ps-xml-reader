@@ -109,7 +109,7 @@ const item = (p: Partial<ItemFiscal> = {}): ItemFiscal => ({
   CFOP: '5202',
   ...p,
 });
-const analise = analisarItem(item(), 'SE', { st });
+const analise = analisarItem(item(), 'SE', { st }, 'SE');
 
 const SEM_ST: EscolhaST = { tipo: 'sem-st' };
 const lembrada = (p: Partial<DecisaoLembrada> = {}): DecisaoLembrada => ({

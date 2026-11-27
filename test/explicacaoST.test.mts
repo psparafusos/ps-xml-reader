@@ -125,7 +125,7 @@ const verniz: ItemFiscal = { ...regador, xProd: 'VERNIZ', NCM: '32081020' };
 
 describe('explicação da caixa de escolha', () => {
   it('com TIPI e sem CEST: a descrição da TIPI, a planilha e a nota', () => {
-    const a = analisarItem(regador, 'PE', { st, tipi: tipi39 });
+    const a = analisarItem(regador, 'PE', { st, tipi: tipi39 }, 'SE');
     const e = explicacaoItem(a, stRetidoNaNota(regador));
     assert.equal(
       e.linhaTipi,
@@ -134,19 +134,19 @@ describe('explicação da caixa de escolha', () => {
     assert.equal(
       e.texto,
       'O NCM 3924.90.00 é amplo: Serviços de mesa, artigos de cozinha, outros artigos de uso doméstico e artigos de higiene ou de toucador, de plástico. > Outros. ' +
-        'Na planilha de Sergipe ele aparece no segmento Bebes, em 2 linhas: Mamadeiras; Chupetas e bicos para mamadeiras. ' +
+        'Na planilha de ST de Sergipe ele aparece no segmento Bebes, em 2 linhas: Mamadeiras; Chupetas e bicos para mamadeiras. ' +
         'Um produto só tem ST se for um desses. ' +
         'O fornecedor não informou CEST e não reteve ST.',
     );
   });
 
   it('sem TIPI: sem a primeira linha, o texto começa pela planilha', () => {
-    const a = analisarItem(regador, 'PE', { st });
+    const a = analisarItem(regador, 'PE', { st }, 'SE');
     const e = explicacaoItem(a, false);
     assert.equal(e.linhaTipi, null);
     assert.ok(
       e.texto.startsWith(
-        'Na planilha de Sergipe o NCM 3924.90.00 aparece no segmento Bebes, em 2 linhas: Mamadeiras;',
+        'Na planilha de ST de Sergipe o NCM 3924.90.00 aparece no segmento Bebes, em 2 linhas: Mamadeiras;',
       ),
     );
     assert.ok(!e.texto.includes('amplo'));
@@ -160,7 +160,7 @@ describe('explicação da caixa de escolha', () => {
       vBCST: '100.00',
       vST: '7.00',
     };
-    const a = analisarItem(item, 'PE', { st, tipi: tipi39 });
+    const a = analisarItem(item, 'PE', { st, tipi: tipi39 }, 'SE');
     const e = explicacaoItem(a, stRetidoNaNota(item));
     assert.ok(
       e.texto.endsWith('O fornecedor informou CEST (30.001.00) e reteve ST.'),
@@ -169,7 +169,7 @@ describe('explicação da caixa de escolha', () => {
   });
 
   it('descrição longa da linha fica curta, cortada numa palavra', () => {
-    const a = analisarItem(regador, 'PE', { st, tipi: tipi39 });
+    const a = analisarItem(regador, 'PE', { st, tipi: tipi39 }, 'SE');
     a.candidatos[0].descricao =
       'Mamadeiras de plástico ou de vidro, com ou sem bico, em qualquer capacidade, inclusive as térmicas e as de treinamento';
     const { texto } = explicacaoItem(a, false);
@@ -200,31 +200,31 @@ describe('ST retido na nota', () => {
 
 describe('sugestão de "Sem ST"', () => {
   it('regador 39249000 contra mamadeira e chupeta: sugere', () => {
-    const a = analisarItem(regador, 'PE', { st, tipi: tipi39 });
+    const a = analisarItem(regador, 'PE', { st, tipi: tipi39 }, 'SE');
     assert.equal(a.candidatos.length, 2);
     assert.equal(sugerirSemST(a, stRetidoNaNota(regador)), true);
   });
 
   it('verniz 32081020 contra tintas: não sugere ("tintas" está na TIPI)', () => {
-    const a = analisarItem(verniz, 'PE', { st, tipi: tipi32 });
+    const a = analisarItem(verniz, 'PE', { st, tipi: tipi32 }, 'SE');
     assert.equal(a.candidatos.length, 2);
     assert.equal(sugerirSemST(a, false), false);
   });
 
   it('com CEST na nota: não sugere', () => {
     const item = { ...regador, CEST: '3000100' };
-    const a = analisarItem(item, 'PE', { st, tipi: tipi39 });
+    const a = analisarItem(item, 'PE', { st, tipi: tipi39 }, 'SE');
     assert.equal(sugerirSemST(a, false), false);
   });
 
   it('com ST retido: não sugere', () => {
     const item = { ...regador, CST: '10', vST: '7.00', vBCST: '100.00' };
-    const a = analisarItem(item, 'PE', { st, tipi: tipi39 });
+    const a = analisarItem(item, 'PE', { st, tipi: tipi39 }, 'SE');
     assert.equal(sugerirSemST(a, stRetidoNaNota(item)), false);
   });
 
   it('sem TIPI: não há o que comparar, não sugere', () => {
-    const a = analisarItem(regador, 'PE', { st });
+    const a = analisarItem(regador, 'PE', { st }, 'SE');
     assert.equal(sugerirSemST(a, false), false);
   });
 
@@ -330,13 +330,13 @@ describe('CFOP manual ("Outro")', () => {
       decisaoValida({ ...lembrada, escolha: { ...escolha, mva: 'x' } }),
       false,
     );
-    const a = analisarItem(regador, 'PE', { st, tipi: tipi39 });
+    const a = analisarItem(regador, 'PE', { st, tipi: tipi39 }, 'SE');
     assert.equal(decisaoAplicavel(a, lembrada), true);
     assert.equal(decisaoAplicavel(a, { ...lembrada, ncm: '39241000' }), false);
   });
 
   it('na prévia: o CFOP e a MVA informados, motivo "CFOP manual: ..."', () => {
-    const a = analisarItem(regador, 'PE', { st, tipi: tipi39 });
+    const a = analisarItem(regador, 'PE', { st, tipi: tipi39 }, 'SE');
     const d: DecisaoST = { escolha, finalidade: 'revenda' };
     const l = previaItem(a, 'PE', d, true);
     assert.equal(l.cfop, '2949');
@@ -358,7 +358,7 @@ describe('CFOP manual ("Outro")', () => {
   });
 
   it('Aplicar grava o CFOP e a MVA informados', () => {
-    const a = analisarItem(regador, 'PE', { st, tipi: tipi39 });
+    const a = analisarItem(regador, 'PE', { st, tipi: tipi39 }, 'SE');
     const l = previaItem(a, 'PE', { escolha, finalidade: 'revenda' });
     const anotacoes = new Map<string, Map<string, string>>();
     const plano = planoAplicar([l], anotacoes, 'cfop', 'mva');

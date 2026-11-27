@@ -3,25 +3,43 @@
 // (no app, net.fetch do processo principal), para os testes rodarem sem
 // rede. Uma requisição por documento, com tempo limite, sem repetir.
 //
-// - Planilha de ST: a página do CONFAZ de Sergipe lista "Versão 00XX" com o
-//   link do .xlsx. Compara pelo NÚMERO da versão (a 0018 e a 0019 têm a
-//   mesma vigência).
+// - Planilha de ST: a página da UF da empresa no Portal Nacional da
+//   Substituição Tributária do CONFAZ (fiscal/uf.ts, PAGINA_ST_UF) lista
+//   "Versão 00XX" com o link do .xlsx. Compara pelo NÚMERO da versão (a 0018
+//   e a 0019 de Sergipe têm a mesma vigência). UF sem página no portal (ou
+//   ainda não informada): não verifica nem baixa (estado "sem-pagina"); a
+//   planilha pode ser carregada do arquivo.
 // - TIPI: pede só o primeiro byte do tipi.xlsx (Range), para ler o tamanho
 //   (Content-Range) e a data (Last-Modified, quando vem) sem baixar tudo. O
 //   servidor da Receita recusa HEAD, por isso o GET parcial.
 
 import type { InfoDocumento, TipoOnline } from './documentos';
+import { PAGINA_PORTAL_ST, PAGINA_ST_UF, deUf, nomeUf, siglaUf } from './uf';
 
-export const PAGINA_ST =
-  'https://www.confaz.fazenda.gov.br/legislacao/portal-nacional-da-substituicao-tributaria/sergipe-1';
+/** A lista das UFs do portal (para quem não tem página própria). */
+export const PAGINA_ST = PAGINA_PORTAL_ST;
+
+/** Página da planilha de ST da UF no portal; null quando a UF não tem. */
+export function paginaST(uf: string | null): string | null {
+  const s = siglaUf(uf);
+  return s ? (PAGINA_ST_UF[s] ?? null) : null;
+}
+
+/** Por que o Atualizar fica apagado (UF sem página, ou não informada). */
+export function motivoSemPagina(uf: string | null): string {
+  const s = siglaUf(uf);
+  return s
+    ? `${nomeUf(s)} não tem página no Portal Nacional da Substituição Tributária do CONFAZ, por isso o Atualizar não funciona para a planilha de ST ${deUf(s)}. Carregue o arquivo que a contabilidade passar.`
+    : 'Informe a UF da empresa nas Configurações, seção Empresa: o Atualizar usa a página da UF no Portal Nacional da Substituição Tributária.';
+}
 export const PAGINA_TIPI =
   'https://www.gov.br/receitafederal/pt-br/acesso-a-informacao/legislacao/tipi-tabela-de-incidencia-do-imposto-sobre-produtos-industrializados';
 export const ARQUIVO_TIPI =
   'https://www.gov.br/receitafederal/pt-br/acesso-a-informacao/legislacao/documentos-e-arquivos/tipi.xlsx';
-export const PAGINA: Record<TipoOnline, string> = {
-  st: PAGINA_ST,
-  tipi: PAGINA_TIPI,
-};
+/** Página de cada documento para "Abrir no navegador"; a de ST é a da UF. */
+export function paginaDocumento(tipo: TipoOnline, uf: string | null): string {
+  return tipo === 'tipi' ? PAGINA_TIPI : (paginaST(uf) ?? PAGINA_PORTAL_ST);
+}
 
 export const TEMPO_LIMITE_MS = 15_000;
 
@@ -100,7 +118,9 @@ export type EstadoVerificacao =
   | 'atualizado'
   | 'nova'
   | 'sem-conexao'
-  | 'nao-verificou';
+  | 'nao-verificou'
+  /** A UF da empresa não tem página no portal (ou não foi informada). */
+  | 'sem-pagina';
 
 export interface Disponivel {
   url: string;
@@ -212,68 +232,65 @@ const resultado = (
   detalhe: string,
   agora: Date,
   disponivel: Disponivel | null = null,
+  pagina: string = tipo === 'tipi' ? PAGINA_TIPI : PAGINA_PORTAL_ST,
 ): ResultadoVerificacao => ({
   tipo,
   estado,
   detalhe,
-  pagina: PAGINA[tipo],
+  pagina,
   disponivel,
   verificadoEm: agora.toISOString(),
 });
 
+/**
+ * Verifica a planilha de ST na página da UF da empresa (`uf`). UF sem página
+ * no portal, ou não informada: "sem-pagina", sem acessar a rede.
+ */
 export async function verificarST(
   info: InfoDocumento | null,
   buscar: Buscar,
+  uf: string | null,
   agora: Date = new Date(),
   tempoLimite = TEMPO_LIMITE_MS,
 ): Promise<ResultadoVerificacao> {
+  const pagina = paginaST(uf);
+  if (!pagina) return resultado('st', 'sem-pagina', motivoSemPagina(uf), agora);
+  const daST = (
+    estado: EstadoVerificacao,
+    detalhe: string,
+    disponivel: Disponivel | null = null,
+  ) => resultado('st', estado, detalhe, agora, disponivel, pagina);
   let html: string;
   try {
-    const r = await buscar(PAGINA_ST, {
+    const r = await buscar(pagina, {
       redirect: 'manual',
       signal: AbortSignal.timeout(tempoLimite),
     });
     if (ehRedirecionamento(r)) {
       void r.body?.cancel().catch(() => undefined);
-      return resultado('st', 'nao-verificou', MENSAGEM_REDIRECIONAMENTO, agora);
+      return daST('nao-verificou', MENSAGEM_REDIRECIONAMENTO);
     }
     if (!r.ok)
-      return resultado(
-        'st',
+      return daST(
         'nao-verificou',
         `Não consegui verificar a planilha de ST: a página do CONFAZ respondeu ${r.status}.`,
-        agora,
       );
     html = await lerTextoLimitado(r, LIMITE_PAGINA);
   } catch (erro) {
     if (erro instanceof PaginaGrandeError)
-      return resultado(
-        'st',
+      return daST(
         'nao-verificou',
         `Não consegui verificar a planilha de ST: a página do CONFAZ passa de ${LIMITE_PAGINA / (1024 * 1024)} MB.`,
-        agora,
       );
     return ehSemConexao(erro)
-      ? resultado(
-          'st',
-          'sem-conexao',
-          'Sem conexão com a página do CONFAZ.',
-          agora,
-        )
-      : resultado(
-          'st',
-          'nao-verificou',
-          'Não consegui verificar a planilha de ST.',
-          agora,
-        );
+      ? daST('sem-conexao', 'Sem conexão com a página do CONFAZ.')
+      : daST('nao-verificou', 'Não consegui verificar a planilha de ST.');
   }
-  const versoes = versoesConfaz(html);
+  const versoes = versoesConfaz(html, pagina);
   if (versoes.length === 0)
-    return resultado(
-      'st',
+    return daST(
       'nao-verificou',
       'Não consegui verificar a planilha de ST: a página do CONFAZ não lista nenhuma "Versão" com planilha.',
-      agora,
     );
   const maior = versoes.reduce((a, b) => (b.numero > a.numero ? b : a));
   const disponivel: Disponivel = {
@@ -288,34 +305,26 @@ export async function verificarST(
     : '';
   const atual = info ? Number(info.versao) : NaN;
   if (!info)
-    return resultado(
-      'st',
+    return daST(
       'nova',
       `Disponível no CONFAZ: versão ${maior.texto}${vigencia}.`,
-      agora,
       disponivel,
     );
   if (Number.isNaN(atual))
-    return resultado(
-      'st',
+    return daST(
       'nao-verificou',
       `Não consegui comparar: a planilha carregada não informa a versão. No CONFAZ: versão ${maior.texto}.`,
-      agora,
       disponivel,
     );
   if (maior.numero > atual)
-    return resultado(
-      'st',
+    return daST(
       'nova',
       `Versão nova disponível: ${maior.texto}${vigencia} (carregada: ${info.versao}).`,
-      agora,
       disponivel,
     );
-  return resultado(
-    'st',
+  return daST(
     'atualizado',
     `Atualizado: a versão ${info.versao} é a mais recente no CONFAZ.`,
-    agora,
   );
 }
 

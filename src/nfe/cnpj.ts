@@ -33,7 +33,7 @@ export function cnpjValido(digitos: string): boolean {
  */
 export function problemaCnpj(texto: string): string | null {
   const t = texto.trim();
-  if (!t) return 'Digite o CNPJ da loja.';
+  if (!t) return 'Digite o CNPJ da empresa.';
   if (/[^\d./\s-]/.test(t))
     return 'Use só números, pontos, barra e hífen no CNPJ.';
   const d = soDigitos(t);

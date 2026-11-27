@@ -50,14 +50,18 @@ import {
 } from './cadastro/codigoCasa';
 import {
   NOME_DOCUMENTO,
+  definirUfDocumentos,
+  mensagemOutraUf,
   type InfoDocumento,
   type TipoDocumento,
   type TipoOnline,
 } from './fiscal/documentos';
+import { MOTIVO_SEM_UF, type Empresa } from './empresa';
+import { ATIVIDADE_PADRAO } from './fiscal/entrada';
 import {
   LIMITE_DOWNLOAD,
-  PAGINA,
   RedirecionamentoError,
+  paginaDocumento,
   baixarArquivo,
   urlPermitida,
   verificarST,
@@ -73,6 +77,7 @@ import {
   leituraTipi,
   lerLeitura,
   mensagemArquivoErrado,
+  ondeBaixarDocumento,
   type LeituraDocumento,
 } from './leituraDocumentos';
 import { lerPlanilhaNoServico } from './servico/principal';
@@ -134,7 +139,22 @@ async function gravarPreferencias(p: PreferenciasDocumentos): Promise<void> {
 const verificacao = new Map<TipoOnline, ResultadoVerificacao>();
 let verificando: Promise<void> | null = null;
 
+/** Lê a empresa do config.json (main.ts passa em registrarDocumentos). */
+let lerEmpresa: () => Promise<Empresa> = async () => ({
+  uf: null,
+  atividade: ATIVIDADE_PADRAO,
+  fidelizacao: false,
+});
+
+/** A empresa de agora; os nomes dos documentos passam a levar a UF dela. */
+async function empresaAtual(): Promise<Empresa> {
+  const e = await lerEmpresa();
+  definirUfDocumentos(e.uf);
+  return e;
+}
+
 async function estado(): Promise<EstadoDocumentos> {
+  await empresaAtual();
   const docs = lerDocumentos(pastaDocumentos());
   const arquivoDecisoes = await lerArquivoTodo();
   return {
@@ -275,11 +295,15 @@ async function analisar(pedido: unknown): Promise<ResultadoAnaliseST> {
   const p = (typeof pedido === 'object' && pedido !== null ? pedido : {}) as {
     itens?: unknown;
     uf?: unknown;
-    ufDestino?: unknown;
     cnpj?: unknown;
   };
+  const empresa = await empresaAtual();
   const base = baseFiscal();
   if (!base.st) return { status: 'sem-st' };
+  const ufEmpresa = empresa.uf;
+  if (!ufEmpresa) return { status: 'sem-empresa', mensagem: MOTIVO_SEM_UF };
+  const outraUf = mensagemOutraUf(base.info.st?.uf, ufEmpresa);
+  if (outraUf) return { status: 'sem-empresa', mensagem: outraUf };
   const itens = Array.isArray(p.itens) ? p.itens : [];
   const cnpj = textoDe(p.cnpj);
   const decisoes = await lerArquivoDecisoes();
@@ -312,9 +336,12 @@ async function analisar(pedido: unknown): Promise<ResultadoAnaliseST> {
           st: base.st!,
           tipi: base.tipi,
           segmentosIncompletos,
-          combustiveis: base.combustiveis,
+          // Apêndice XIV de outra UF (a empresa mudou de UF depois): fica de fora.
+          combustiveis: mensagemOutraUf(base.info.combustiveis?.uf, ufEmpresa)
+            ? null
+            : base.combustiveis,
         },
-        textoDe(p.ufDestino) || undefined,
+        ufEmpresa,
       ),
       lembrada: decisoes[chaveDecisao(cnpj, textoDe(i.cProd))] ?? null,
     };
@@ -409,6 +436,19 @@ async function importar(
     });
   if (outroTipo || !leitura.relatorio)
     return recusar(mensagemArquivoErrado(tipo, leitura.reconhecido));
+
+  // Planilha que diz ser de outra UF que não a da empresa: recusa, com as
+  // duas UFs. Sem a UF da empresa (ou sem a da planilha) não há o que
+  // comparar; a ferramenta só roda depois de a pessoa informar a UF.
+  const outraUf = mensagemOutraUf(
+    leitura.preparado?.resumo.uf,
+    (await empresaAtual()).uf,
+  );
+  if (outraUf)
+    return recusar({
+      mensagem: outraUf,
+      oQueFazer: ondeBaixarDocumento(tipo),
+    });
 
   if (leitura.segmentosIncompletos.length > 0 && !confirmado) {
     const token = randomUUID();
@@ -511,8 +551,9 @@ async function verificarAgora(): Promise<void> {
     const docs = lerDocumentos(pastaDocumentos());
     // Uma requisição por documento, as duas ao mesmo tempo. As funções de
     // src/fiscal/online.ts não lançam: falha de rede vira "sem conexão".
+    const { uf } = await empresaAtual();
     const [st, tipi] = await Promise.all([
-      verificarST(docs.st, buscar),
+      verificarST(docs.st, buscar, uf),
       verificarTipi(docs.tipi, buscar),
     ]);
     verificacao.set('st', st);
@@ -598,7 +639,8 @@ const FILTROS: Record<TipoDocumento, Electron.FileFilter[]> = {
   ],
 };
 
-export function registrarDocumentos(): void {
+export function registrarDocumentos(ler: () => Promise<Empresa>): void {
+  lerEmpresa = ler;
   tratar('documentos', () => estado());
 
   // Cadastro do sistema de gestão: mesmo lugar e mesmo aviso às janelas.
@@ -800,7 +842,10 @@ export function registrarDocumentos(): void {
 
   // Só as páginas oficiais conhecidas; nada vindo da tela.
   tratar('abrir-pagina-documento', async (_event, tipo: unknown) => {
-    if (ehTipoOnline(tipo)) await shell.openExternal(PAGINA[tipo]);
+    if (ehTipoOnline(tipo))
+      await shell.openExternal(
+        paginaDocumento(tipo, (await empresaAtual()).uf),
+      );
   });
 }
 

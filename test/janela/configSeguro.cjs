@@ -82,6 +82,7 @@ async function casosConfigSeguro(ctx) {
       const bak = json({
         pastaDestino: atual.pastaDestino,
         cnpjEmpresa: atual.cnpjEmpresa,
+        ufEmpresa: atual.ufEmpresa,
         perfis: {
           versao: 1,
           ativo: 'p-teste1',

@@ -1,10 +1,16 @@
 /// <reference types="@electron-forge/plugin-vite/forge-vite-env" />
 declare module '*.css';
 
-/** Ajustes dos avisos da nota lidos do config.json. */
+/** Empresa e ajustes dos avisos da nota lidos do config.json. */
 interface ConfigAvisos {
-  /** CNPJ da loja, só dígitos; null se ainda não foi gravado. */
+  /** CNPJ da empresa, só dígitos; null se ainda não foi gravado. */
   cnpjEmpresa: string | null;
+  /** UF da empresa (sigla); null se ainda não foi informada. */
+  ufEmpresa: string | null;
+  /** Comércio (padrão) ou indústria: a finalidade com que os itens abrem. */
+  atividadeEmpresa: import('./fiscal/entrada').Atividade;
+  /** Vende com índice de fidelização de montadora (concessionária). */
+  fidelizacaoEmpresa: boolean;
   diasAvisoVencimento: number;
   diasNotaAntiga: number;
 }
@@ -375,9 +381,13 @@ interface ItemParaAnalise {
   pIPI: string;
 }
 
-/** sem-st: a planilha de ST não foi carregada (a ferramenta não roda). */
+/**
+ * sem-st: a planilha de ST não foi carregada; sem-empresa: falta a UF da
+ * empresa, ou a planilha carregada é de outra UF (a ferramenta não roda).
+ */
 type ResultadoAnaliseST =
   | { status: 'sem-st' }
+  | { status: 'sem-empresa'; mensagem: string }
   | {
       status: 'ok';
       itens: { analise: AnaliseItem; lembrada: DecisaoLembrada | null }[];
@@ -478,8 +488,6 @@ interface PsApi {
   analisarST(pedido: {
     itens: ItemParaAnalise[];
     uf: string;
-    /** UF do destinatário (a alíquota interestadual esperada); vazio: SE. */
-    ufDestino?: string;
     cnpj: string;
   }): Promise<ResultadoAnaliseST>;
   /** Guarda (ou troca) a decisão do produto deste fornecedor. */
@@ -679,7 +687,7 @@ interface PsApi {
     ferramentas: FerramentasPerfil,
   ): Promise<ResultadoFerramentas>;
   aoMudarFerramentas(callback: () => void): void;
-  /** CNPJ da empresa e dias dos avisos (aba Geral). */
+  /** Empresa (CNPJ, UF, atividade, fidelização) e dias dos avisos (aba Geral). */
   gravarConfigAvisos(p: Partial<ConfigAvisos>): Promise<ResultadoConfigAvisos>;
   aoMudarAvisos(callback: () => void): void;
   /** Arquivos que o app guarda na pasta de dados. */
@@ -717,22 +725,34 @@ interface EstadoBoasVindas {
   pastaSugerida: boolean;
   /** Destinatário que mais aparece nas notas recentes (só dígitos). */
   cnpjSugerido: string | null;
+  /**
+   * Quem já tem o CNPJ e não tem a UF da empresa: a tela pede só a UF
+   * (o CNPJ, o perfil e a pasta ficam como estão).
+   */
+  soUf: boolean;
+  /** UF do destinatário que mais aparece nas notas recentes. */
+  ufSugerida: string | null;
 }
 
 /** Pasta de destino da tela: a gravada, a sugerida ou a do diálogo. */
 type EscolhaPastaBoasVindas = 'atual' | 'sugerida' | 'escolhida';
 
 interface DadosBoasVindas {
+  /** Vazio na tela que pede só a UF. */
   cnpj: string;
   nomePerfil: string;
   pasta: EscolhaPastaBoasVindas;
+  uf: string;
+  /** Ausentes na tela que pede só a UF (ficam como estão). */
+  atividade?: import('./fiscal/entrada').Atividade;
+  fidelizacao?: boolean;
 }
 
 type ResultadoBoasVindas =
   | { status: 'ok'; perfis: EstadoPerfis; pasta: string | null }
   | {
       status: 'erro';
-      campo: 'cnpj' | 'perfil' | 'pasta' | 'geral';
+      campo: 'cnpj' | 'uf' | 'perfil' | 'pasta' | 'geral';
       mensagem: string;
     };
 

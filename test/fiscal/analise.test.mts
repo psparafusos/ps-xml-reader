@@ -170,8 +170,9 @@ describe('analise: casos da contabilidade', () => {
       },
       'SP',
       base,
+      'SE',
     );
-    assert.equal(ok.stSergipe, 'sim');
+    assert.equal(ok.stEmpresa, 'sim');
     assert.equal(ok.segmento, 'Tintas');
     assert.equal(ok.cest, '24.001.00');
     assert.deepEqual(ok.origem, { codigo: '0', tipo: 'nacional' });
@@ -192,8 +193,9 @@ describe('analise: casos da contabilidade', () => {
       { NCM: '3208.10.20', orig: '0', CST: '00', pICMS: '7', CFOP: '6102' },
       'SP',
       base,
+      'SE',
     );
-    assert.equal(r.stSergipe, 'confirmar');
+    assert.equal(r.stEmpresa, 'confirmar');
     assert.equal(r.cestNota, null);
     assert.equal(r.cfopSugerido, null);
     assert.equal(r.semEvidencia, true);
@@ -220,8 +222,9 @@ describe('analise: casos da contabilidade', () => {
       },
       'SP',
       base,
+      'SE',
     );
-    assert.equal(r.stSergipe, 'confirmar');
+    assert.equal(r.stEmpresa, 'confirmar');
     assert.equal(r.cestNota, null);
     assert.equal(r.cest, '24.001.00');
     assert.equal(r.semEvidencia, false);
@@ -242,8 +245,9 @@ describe('analise: casos da contabilidade', () => {
       { NCM: '73181500', orig: '0', pICMS: '12', CFOP: '6102', pIPI: '6.5' },
       'SC',
       base,
+      'SE',
     );
-    assert.equal(r.stSergipe, 'nao');
+    assert.equal(r.stEmpresa, 'nao');
     assert.deepEqual(r.candidatos, []);
     assert.equal(r.cfopSugerido, '2102');
     assert.equal(r.mva, null);
@@ -253,7 +257,7 @@ describe('analise: casos da contabilidade', () => {
   });
 
   it('parafuso de fornecedor de SE: CFOP 1102', () => {
-    const r = analisarItem({ NCM: '73181500', orig: '0' }, 'se', base);
+    const r = analisarItem({ NCM: '73181500', orig: '0' }, 'se', base, 'SE');
     assert.equal(r.cfopSugerido, '1102');
   });
 
@@ -262,8 +266,9 @@ describe('analise: casos da contabilidade', () => {
       { NCM: '39191000', CEST: '01.090.00', orig: '0', pICMS: '12' },
       'SP',
       base,
+      'SE',
     );
-    assert.equal(r.stSergipe, 'confirmar');
+    assert.equal(r.stEmpresa, 'confirmar');
     assert.deepEqual(
       r.candidatos.map((c) => [c.segmento, c.cest, c.ncmPlanilha]),
       [
@@ -286,8 +291,9 @@ describe('analise: casos da contabilidade', () => {
       { NCM: '39173100', CEST: '01.002.00', orig: '0', pICMS: '12' },
       'SP',
       base,
+      'SE',
     );
-    assert.equal(r.stSergipe, 'sim');
+    assert.equal(r.stEmpresa, 'sim');
     assert.equal(r.candidatos.length, 1);
     assert.deepEqual(r.candidatos[0].mvas, [
       { rotulo: 'MVA-ST 1', valor: 0.8896 },
@@ -297,7 +303,9 @@ describe('analise: casos da contabilidade', () => {
     assert.equal(r.mvaRotulo, 'MVA-ST 1');
     assert.deepEqual(r.mvaAlternativa, { rotulo: 'MVA-ST 2', valor: 0.5022 });
     assert.ok(!r.pendencias.some((p) => /jogos de MVA/.test(p)));
-    assert.ok(r.motivos.some((m) => /fidelização com montadora/.test(m)));
+    assert.ok(
+      r.motivos.some((m) => /índice de fidelização a montadora/.test(m)),
+    );
     assert.equal(r.cfopSugerido, '2403');
   });
 
@@ -306,8 +314,9 @@ describe('analise: casos da contabilidade', () => {
       { NCM: '18063110', CEST: '17.001.00', orig: '1', pICMS: '4' },
       'SP',
       base,
+      'SE',
     );
-    assert.equal(r.stSergipe, 'confirmar');
+    assert.equal(r.stEmpresa, 'confirmar');
     assert.deepEqual(
       r.candidatos[0].mvas.map((m) => m.rotulo),
       ['MVA Estado signatário', 'MVA Estado não signatário', 'MVA importação'],
@@ -322,8 +331,9 @@ describe('analise: outros motivos para confirmar', () => {
       { NCM: '73269090', CEST: '10.011.00', orig: '0', pICMS: '12' },
       'SP',
       base,
+      'SE',
     );
-    assert.equal(r.stSergipe, 'confirmar');
+    assert.equal(r.stEmpresa, 'confirmar');
     assert.equal(r.cfopSugerido, null);
     assert.ok(
       r.pendencias.some((p) => /prefixo 7326 e a descrição restringe/.test(p)),
@@ -335,8 +345,9 @@ describe('analise: outros motivos para confirmar', () => {
       { NCM: '32081020', CEST: '24.003.00', orig: '0', pICMS: '7' },
       'SP',
       base,
+      'SE',
     );
-    assert.equal(r.stSergipe, 'confirmar');
+    assert.equal(r.stEmpresa, 'confirmar');
     assert.equal(r.cfopSugerido, null);
     assert.ok(
       r.pendencias.some((p) => /CEST da nota \(24\.003\.00\) não bate/.test(p)),
@@ -348,8 +359,9 @@ describe('analise: outros motivos para confirmar', () => {
       { NCM: '32081020', CEST: '24.001.00', orig: '0', pICMS: '19' },
       'SE',
       base,
+      'SE',
     );
-    assert.equal(r.stSergipe, 'confirmar');
+    assert.equal(r.stEmpresa, 'confirmar');
     assert.equal(r.colunaMva, null);
     assert.equal(r.mva, null);
     assert.deepEqual(r.candidatos[0].mvas, [{ rotulo: 'MVA-ST', valor: null }]);
@@ -358,14 +370,14 @@ describe('analise: outros motivos para confirmar', () => {
   });
 
   it('nota sem alíquota de ICMS', () => {
-    const r = analisarItem({ NCM: '32081020', orig: '0' }, 'SP', base);
-    assert.equal(r.stSergipe, 'confirmar');
+    const r = analisarItem({ NCM: '32081020', orig: '0' }, 'SP', base, 'SE');
+    assert.equal(r.stEmpresa, 'confirmar');
     assert.ok(r.pendencias.some((p) => /sem alíquota de ICMS/.test(p)));
   });
 
   it('NCM inválido', () => {
-    const r = analisarItem({ NCM: '3208', orig: '0' }, 'SP', base);
-    assert.equal(r.stSergipe, 'confirmar');
+    const r = analisarItem({ NCM: '3208', orig: '0' }, 'SP', base, 'SE');
+    assert.equal(r.stEmpresa, 'confirmar');
     assert.ok(r.pendencias.some((p) => /não tem 8 dígitos/.test(p)));
   });
 });
@@ -376,8 +388,9 @@ describe('analise: pendências informativas', () => {
       { NCM: '73181500', orig: '2', pICMS: '12' },
       'SP',
       base,
+      'SE',
     );
-    assert.equal(r.stSergipe, 'nao');
+    assert.equal(r.stEmpresa, 'nao');
     assert.equal(
       r.avisoAliquota,
       'Alíquota de ICMS diferente da esperada: a nota traz 12%, o esperado para esta origem é 4%.',
@@ -390,8 +403,9 @@ describe('analise: pendências informativas', () => {
       { NCM: '73181500', orig: '0', CST: '10', pICMS: '12', pIPI: '6.5' },
       'SP',
       base,
+      'SE',
     );
-    assert.equal(r.stSergipe, 'nao');
+    assert.equal(r.stEmpresa, 'nao');
     assert.ok(
       r.pendencias.some((p) => /fornecedor tratou como ST \(CST 10\)/.test(p)),
     );
@@ -402,8 +416,9 @@ describe('analise: pendências informativas', () => {
       { NCM: '73181500', orig: '0', pICMS: '12', pIPI: '5' },
       'SP',
       base,
+      'SE',
     );
-    assert.equal(r.stSergipe, 'nao');
+    assert.equal(r.stEmpresa, 'nao');
     assert.equal(r.tipi.confere, false);
     assert.equal(
       r.tipi.aviso,
@@ -416,19 +431,20 @@ describe('analise: pendências informativas', () => {
       { NCM: '32081099', orig: '0', pICMS: '7' },
       'SP',
       base,
+      'SE',
     );
     assert.equal(r.tipi.existe, false);
     assert.ok(r.pendencias.includes('NCM não existe na TIPI'));
   });
 
   it('sem TIPI carregada, a parte de IPI fica em branco', () => {
-    const r = analisarItem({ NCM: '73181500', orig: '0' }, 'SP', { st });
+    const r = analisarItem({ NCM: '73181500', orig: '0' }, 'SP', { st }, 'SE');
     assert.equal(r.tipi.existe, null);
     assert.equal(r.tipi.confere, null);
   });
 
   it('origem ausente e UF ausente viram pendência', () => {
-    const r = analisarItem({ NCM: '73181500' }, '', base);
+    const r = analisarItem({ NCM: '73181500' }, '', base, 'SE');
     assert.equal(r.origem.tipo, null);
     assert.equal(r.cfopSugerido, null);
     assert.ok(r.pendencias.includes('nota sem origem (orig)'));
@@ -448,9 +464,9 @@ describe('analise: nota inteira', () => {
       pICMS: '7.00',
       pIPI: '3.25',
     } as Item;
-    const [r] = analisarNota([item], 'SP', base);
+    const [r] = analisarNota([item], 'SP', base, 'SE');
     assert.equal(r.nItem, '3');
-    assert.equal(r.stSergipe, 'sim');
+    assert.equal(r.stEmpresa, 'sim');
     assert.equal(r.mva, 0.5694);
   });
 });
@@ -534,33 +550,40 @@ const itemFerramenta = (NCM: string, extra = {}) => ({
 
 describe('analise: alíquota interna da linha', () => {
   it('25% + 1% (FECOEP): texto original e números separados', () => {
-    const r = analisarItem(itemFerramenta('82051000'), 'SP', baseEstados);
-    assert.equal(r.stSergipe, 'sim');
+    const r = analisarItem(itemFerramenta('82051000'), 'SP', baseEstados, 'SE');
+    assert.equal(r.stEmpresa, 'sim');
     assert.deepEqual(r.aliquotaInterna, {
       texto: '25% + 1% (FECOEP)',
       aliquota: 25,
-      fecoep: 1,
+      fundo: 1,
+      nomeFundo: 'FECOEP',
     });
     assert.deepEqual(r.candidatos[0].aliquotaInterna, r.aliquotaInterna);
     assert.ok(!r.pendencias.some((p) => /alíquota interna/.test(p)));
   });
 
-  it('linha sem FECOEP: fecoep 0', () => {
-    const r = analisarItem(itemFerramenta('82052000'), 'SP', baseEstados);
+  it('linha sem fundo de pobreza: fundo 0', () => {
+    const r = analisarItem(itemFerramenta('82052000'), 'SP', baseEstados, 'SE');
     assert.deepEqual(r.aliquotaInterna, {
       texto: '19%',
       aliquota: 19,
-      fecoep: 0,
+      fundo: 0,
+      nomeFundo: '',
     });
-    assert.ok(r.motivos.some((m) => /alíquota interna 19% sem FECOEP/.test(m)));
+    assert.ok(
+      r.motivos.some((m) =>
+        /alíquota interna 19% sem fundo de pobreza/.test(m),
+      ),
+    );
   });
 
   it('texto que não dá para interpretar: pendência, texto guardado', () => {
-    const r = analisarItem(itemFerramenta('82053000'), 'SP', baseEstados);
+    const r = analisarItem(itemFerramenta('82053000'), 'SP', baseEstados, 'SE');
     assert.deepEqual(r.aliquotaInterna, {
       texto: 'conforme legislação',
       aliquota: null,
-      fecoep: null,
+      fundo: null,
+      nomeFundo: '',
     });
     assert.ok(
       r.pendencias.includes('alíquota interna: confirmar com a contabilidade'),
@@ -568,7 +591,7 @@ describe('analise: alíquota interna da linha', () => {
   });
 
   it('linha sem a coluna preenchida: pendência', () => {
-    const r = analisarItem(itemFerramenta('82054000'), 'SP', baseEstados);
+    const r = analisarItem(itemFerramenta('82054000'), 'SP', baseEstados, 'SE');
     assert.equal(r.aliquotaInterna, null);
     assert.ok(
       r.pendencias.includes('alíquota interna: confirmar com a contabilidade'),
@@ -576,7 +599,7 @@ describe('analise: alíquota interna da linha', () => {
   });
 
   it('sem ST não há alíquota interna nem pendência dela', () => {
-    const r = analisarItem(itemFerramenta('73181500'), 'SP', base);
+    const r = analisarItem(itemFerramenta('73181500'), 'SP', base, 'SE');
     assert.equal(r.aliquotaInterna, null);
     assert.ok(!r.pendencias.some((p) => /alíquota interna/.test(p)));
   });
@@ -588,8 +611,9 @@ describe('analise: estados e protocolos', () => {
       itemFerramenta('82051000', { CST: '00' }),
       'BA',
       baseEstados,
+      'SE',
     );
-    assert.equal(r.stSergipe, 'sim');
+    assert.equal(r.stEmpresa, 'sim');
     assert.equal(r.cfopSugerido, '2403');
     assert.deepEqual(r.protocolo, {
       acordos: [{ acordo: 'PT 97/10', ufs: ['AL', 'BA', 'MG', 'SP'] }],
@@ -606,6 +630,7 @@ describe('analise: estados e protocolos', () => {
       itemFerramenta('82051000', { CST: '10' }),
       'SP',
       baseEstados,
+      'SE',
     );
     assert.equal(r.protocolo?.stRetidoNaNota, false);
     assert.equal(r.observacoes.length, 1);
@@ -616,33 +641,44 @@ describe('analise: estados e protocolos', () => {
       itemFerramenta('82051000', { CST: '10', vBCST: '150.00', vST: '9.60' }),
       'SP',
       baseEstados,
+      'SE',
     );
     assert.equal(r.protocolo?.stRetidoNaNota, true);
     assert.deepEqual(r.observacoes, []);
   });
 
-  it('UF fora da lista: "sem protocolo com SE: a loja recolhe"', () => {
-    const r = analisarItem(itemFerramenta('82051000'), 'RS', baseEstados);
-    assert.equal(r.stSergipe, 'sim');
+  it('UF fora da lista: "sem protocolo com SE: a empresa recolhe"', () => {
+    const r = analisarItem(itemFerramenta('82051000'), 'RS', baseEstados, 'SE');
+    assert.equal(r.stEmpresa, 'sim');
     assert.equal(r.cfopSugerido, '2403');
     assert.equal(r.protocolo?.acordo, null);
-    assert.deepEqual(r.observacoes, ['sem protocolo com SE: a loja recolhe']);
+    assert.deepEqual(r.observacoes, [
+      'sem protocolo com SE: a empresa recolhe',
+    ]);
   });
 
   it('linha sem acordo na coluna de estados: sem protocolo', () => {
-    const r = analisarItem(itemFerramenta('82052000'), 'SP', baseEstados);
+    const r = analisarItem(itemFerramenta('82052000'), 'SP', baseEstados, 'SE');
     assert.deepEqual(r.protocolo?.acordos, []);
-    assert.deepEqual(r.observacoes, ['sem protocolo com SE: a loja recolhe']);
+    assert.deepEqual(r.observacoes, [
+      'sem protocolo com SE: a empresa recolhe',
+    ]);
   });
 
   it('fornecedor de SE ou aba sem coluna de estados: nada a dizer', () => {
-    const se = analisarItem(itemFerramenta('82051000'), 'SE', baseEstados);
+    const se = analisarItem(
+      itemFerramenta('82051000'),
+      'SE',
+      baseEstados,
+      'SE',
+    );
     assert.equal(se.protocolo, null);
     assert.deepEqual(se.observacoes, []);
     const tintas = analisarItem(
       { NCM: '32081020', orig: '0', pICMS: '7' },
       'SP',
       base,
+      'SE',
     );
     assert.equal(tintas.candidatos[0].protocolos, null);
     assert.equal(tintas.protocolo, null);
@@ -652,22 +688,32 @@ describe('analise: estados e protocolos', () => {
 
 describe('analise: segmento lido com problemas', () => {
   it('candidato de segmento incompleto vira confirmar', () => {
-    const r = analisarItem(itemFerramenta('82051000'), 'SP', {
-      ...baseEstados,
-      segmentosIncompletos: ['ferramentas'],
-    });
-    assert.equal(r.stSergipe, 'confirmar');
+    const r = analisarItem(
+      itemFerramenta('82051000'),
+      'SP',
+      {
+        ...baseEstados,
+        segmentosIncompletos: ['ferramentas'],
+      },
+      'SE',
+    );
+    assert.equal(r.stEmpresa, 'confirmar');
     assert.equal(r.candidatos[0].segmentoIncompleto, true);
     assert.equal(r.cfopSugerido, null);
     assert.ok(r.pendencias.includes('segmento Ferramentas lido com problemas'));
   });
 
   it('outro segmento incompleto não afeta', () => {
-    const r = analisarItem(itemFerramenta('82051000'), 'SP', {
-      ...baseEstados,
-      segmentosIncompletos: ['Autopecas'],
-    });
-    assert.equal(r.stSergipe, 'sim');
+    const r = analisarItem(
+      itemFerramenta('82051000'),
+      'SP',
+      {
+        ...baseEstados,
+        segmentosIncompletos: ['Autopecas'],
+      },
+      'SE',
+    );
+    assert.equal(r.stEmpresa, 'sim');
     assert.equal(r.candidatos[0].segmentoIncompleto, false);
   });
 });

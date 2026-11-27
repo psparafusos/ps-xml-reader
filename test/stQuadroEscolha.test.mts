@@ -94,12 +94,12 @@ describe('outras linhas da planilha com o mesmo começo de NCM', () => {
   });
 
   it('a análise do item leva as outras linhas, sem mudar os candidatos', () => {
-    const a = analisarItem(item, 'SP', { st });
+    const a = analisarItem(item, 'SP', { st }, 'SE');
     assert.equal(a.candidatos.length, 1);
     assert.equal(a.candidatos[0].ncmPlanilha, '40112090');
     assert.equal(a.outrasLinhas?.linhas, 3);
     // Item sem candidato: sem a linha.
-    const fora = analisarItem({ ...item, NCM: '40169990' }, 'SP', { st });
+    const fora = analisarItem({ ...item, NCM: '40169990' }, 'SP', { st }, 'SE');
     assert.equal(fora.outrasLinhas ?? null, null);
   });
 
@@ -201,8 +201,13 @@ describe('"não é da linha automotiva" nas informações da nota', () => {
   });
 
   it('só os itens com candidato em Autopeças mostram a frase', () => {
-    const parafuso = analisarItem({ ...item, NCM: '73181500' }, 'SP', { st });
-    const pneu = analisarItem(item, 'SP', { st });
+    const parafuso = analisarItem(
+      { ...item, NCM: '73181500' },
+      'SP',
+      { st },
+      'SE',
+    );
+    const pneu = analisarItem(item, 'SP', { st }, 'SE');
     assert.equal(temCandidatoAutopecas(parafuso), true);
     assert.equal(temCandidatoAutopecas(pneu), false);
   });

@@ -84,6 +84,7 @@ fs.writeFileSync(
     {
       pastaDestino: destino,
       cnpjEmpresa: '12345678000195',
+      ufEmpresa: 'SE',
       // Rodada das imagens do README e do catálogo visual: os perfis
       // inventados de imagensReadme.cjs.
       ...(process.env.PS_JANELA_README || process.env.PS_JANELA_CATALOGO

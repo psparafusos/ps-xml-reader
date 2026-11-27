@@ -198,7 +198,7 @@ describe('aviso de alíquota de ICMS no item (nota em XML)', () => {
       'Alíquota de ICMS diferente da esperada: a nota traz 12%, o esperado para esta origem é 7%.',
     );
     // Só avisa: a ST e o CFOP seguem a planilha.
-    assert.equal(a.stSergipe, 'sim');
+    assert.equal(a.stEmpresa, 'sim');
     assert.equal(a.cfopSugerido, '2403');
   });
 
@@ -348,9 +348,11 @@ describe('aviso de alíquota de ICMS na Conferência', () => {
   });
 });
 
-// ---------- 2. Simples Nacional: coluna de MVA da alíquota esperada ----------
+// ---------- 2. Simples Nacional: a MVA das operações internas ----------
+// Convênio ICMS 142/18, cláusula décima primeira, § 1º: remetente do Simples
+// Nacional, MVA prevista para as operações internas (a coluna da interna).
 
-describe('fornecedor do Simples Nacional com ST: coluna da alíquota esperada', () => {
+describe('fornecedor do Simples Nacional com ST: MVA das operações internas', () => {
   const tintaSimples: ItemXml = {
     ncm: '32081010',
     xProd: 'TINTA ESMALTE INVENTADA 3,6L',
@@ -358,36 +360,27 @@ describe('fornecedor do Simples Nacional com ST: coluna da alíquota esperada', 
     icms: csosn101('0'),
   };
 
-  const casos: [string, string, string, number][] = [
-    ['PE', '0', '12', 0.48],
-    ['SC', '0', '7', 0.55],
-    ['SP', '1', '4', 0.6],
-  ];
-  for (const [uf, orig, coluna, mva] of casos) {
-    it(`${uf}, origem ${orig}: coluna de ${coluna}%`, () => {
+  for (const [uf, orig] of [
+    ['PE', '0'],
+    ['SC', '0'],
+    ['SP', '1'],
+    ['SE', '0'],
+  ]) {
+    it(`${uf}, origem ${orig}: MVA da operação interna (35%)`, () => {
       const { a } = analisar(uf, { ...tintaSimples, icms: csosn101(orig) });
-      assert.equal(a.stSergipe, 'sim');
-      assert.equal(a.colunaMva, coluna);
-      assert.equal(a.colunaMvaOrigem, 'esperada');
-      assert.equal(
-        a.textoColunaMva,
-        `coluna de ${coluna}%, pela origem e pelo estado do fornecedor`,
+      assert.equal(a.stEmpresa, 'sim');
+      assert.equal(a.colunaMva, 'interna');
+      assert.equal(a.colunaMvaOrigem, 'simples');
+      assert.match(
+        a.textoColunaMva ?? '',
+        /Simples Nacional: MVA das operações internas \(Convênio ICMS 142\/18, cláusula décima primeira, § 1º\)/,
       );
-      assert.equal(a.mva, mva);
+      assert.equal(a.mva, 0.35);
       const p = previaComMvaRetida(a, uf, AUTOMATICO, false, undefined);
-      assert.equal(p.mva, mva);
-      assert.equal(
-        p.colunaMvaTexto,
-        `coluna de ${coluna}%, pela origem e pelo estado do fornecedor`,
-      );
+      assert.equal(p.mva, 0.35);
+      assert.equal(p.colunaMvaTexto, a.textoColunaMva);
     });
   }
-
-  it('fornecedor de SE no Simples: não há alíquota interestadual, continua a confirmar', () => {
-    const { a } = analisar('SE', tintaSimples);
-    assert.equal(a.colunaMva, null);
-    assert.equal(a.stSergipe, 'confirmar');
-  });
 
   it('nota com pICMS: a coluna continua sendo a da nota', () => {
     const { a } = analisar('SC', {
@@ -447,7 +440,7 @@ describe('MVA retida (pMVAST) contra a planilha na coluna esperada', () => {
     ]);
   });
 
-  it('Simples Nacional com ST retida (CSOSN 201): compara na coluna esperada', () => {
+  it('Simples Nacional com ST retida (CSOSN 201): compara com a MVA da operação interna', () => {
     const { a, item } = analisar('PE', {
       ncm: '32081010',
       xProd: 'TINTA INVENTADA',
@@ -455,7 +448,7 @@ describe('MVA retida (pMVAST) contra a planilha na coluna esperada', () => {
       icms: csosn201('0', '40.0000'),
     });
     const p = previaComMvaRetida(a, 'PE', AUTOMATICO, false, item.pMVAST);
-    assert.match(p.avisos[0]?.texto ?? '', /\(40% contra 48%\)/);
+    assert.match(p.avisos[0]?.texto ?? '', /\(40% contra 35%\)/);
   });
 
   it('Autopeças: compara com a MVA-ST 1', () => {
@@ -465,7 +458,7 @@ describe('MVA retida (pMVAST) contra a planilha na coluna esperada', () => {
       cest: '0109000',
       icms: icms10('0', '12.0000', '50.0000'),
     });
-    assert.equal(a.stSergipe, 'sim');
+    assert.equal(a.stEmpresa, 'sim');
     const p = previaComMvaRetida(a, 'PE', AUTOMATICO, false, item.pMVAST);
     assert.deepEqual(
       p.avisos.map((x) => x.nivel),
@@ -483,7 +476,7 @@ describe('MVA retida (pMVAST) contra a planilha na coluna esperada', () => {
       cest: '2400100',
       icms: icms10('0', '12.0000', '50.0000'),
     });
-    assert.equal(a.stSergipe, 'confirmar');
+    assert.equal(a.stEmpresa, 'confirmar');
     const antes = previaComMvaRetida(a, 'PE', AUTOMATICO, false, item.pMVAST);
     assert.equal(antes.st, 'confirmar');
     assert.deepEqual(antes.avisos, []);
@@ -519,7 +512,7 @@ describe('NCMs sem ST em SE (fornecedor de outro estado)', () => {
     return a;
   };
   const semST = (a: AnaliseItem) => {
-    assert.equal(a.stSergipe, 'nao');
+    assert.equal(a.stEmpresa, 'nao');
     assert.equal(a.cfopSugerido, '2102');
     assert.deepEqual(a.candidatos, []);
   };
@@ -537,8 +530,8 @@ describe('NCMs sem ST em SE (fornecedor de outro estado)', () => {
       xProd: 'FITA DUPLA FACE INVENTADA 19MM',
       icms: icms00('0', '7.0000'),
     });
-    assert.notEqual(a.stSergipe, 'sim');
-    assert.equal(a.stSergipe, 'confirmar');
+    assert.notEqual(a.stEmpresa, 'sim');
+    assert.equal(a.stEmpresa, 'confirmar');
     assert.equal(a.cfopSugerido, null);
     // A linha de Autopeças (CEST 01.090.00) é de fita refletiva.
     assert.deepEqual(
@@ -553,7 +546,7 @@ describe('NCMs sem ST em SE (fornecedor de outro estado)', () => {
       xProd: 'FITA DUPLA FACE INVENTADA 19MM',
       icms: icms10('0', '7.0000', '95.0000'),
     });
-    assert.equal(a.stSergipe, 'confirmar');
+    assert.equal(a.stEmpresa, 'confirmar');
     assert.equal(a.cfopSugerido, null);
     assert.equal(a.semCestComRetencao, true);
     assert.equal(a.sugestaoSemST, false);
@@ -575,7 +568,7 @@ describe('NCMs sem ST em SE (fornecedor de outro estado)', () => {
       cest: '0109000',
       icms: icms10('0', '7.0000', '95.0000'),
     });
-    assert.equal(a.stSergipe, 'sim');
+    assert.equal(a.stEmpresa, 'sim');
     assert.equal(a.cfopSugerido, '2403');
     assert.equal(a.semCestComRetencao, false);
   });
@@ -587,7 +580,7 @@ describe('NCMs sem ST em SE (fornecedor de outro estado)', () => {
       cest: '2400100',
       icms: icms10('0', '7.0000', '95.0000'),
     });
-    assert.equal(a.stSergipe, 'confirmar');
+    assert.equal(a.stEmpresa, 'confirmar');
     const p = previaComMvaRetida(a, 'SP', AUTOMATICO, false, '95.0000');
     assert.equal(
       p.motivo,

@@ -101,7 +101,14 @@ import {
   pastilhasDocumentos,
   type LinhaDocumento,
 } from './estadoDocumentos';
-import { NOME_DOCUMENTO } from './fiscal/documentos';
+import {
+  NOME_DOCUMENTO,
+  aPlanilhaST,
+  definirUfDocumentos,
+  mensagemOutraUf,
+} from './fiscal/documentos';
+import { MOTIVO_SEM_UF } from './empresa';
+
 import { rotuloDocumento } from './leituraDocumentos';
 import {
   abrirEditorColunas,
@@ -2611,9 +2618,26 @@ function conteudoNota(n: Nota): HTMLElement[] {
 /** Ajustes dos avisos (config.json ou os padrões), lidos a cada nota aberta. */
 let configAvisos: ConfigAvisos = {
   cnpjEmpresa: null,
+  ufEmpresa: null,
+  atividadeEmpresa: 'comercio',
+  fidelizacaoEmpresa: false,
   diasAvisoVencimento: DIAS_AVISO_VENCIMENTO_PADRAO,
   diasNotaAntiga: DIAS_NOTA_ANTIGA_PADRAO,
 };
+
+/**
+ * Guarda a empresa e os avisos lidos do config.json. Os nomes dos documentos
+ * ("Planilha de ST de São Paulo") passam a levar a UF da empresa.
+ */
+function aplicarConfigAvisos(c: ConfigAvisos): void {
+  const mudouUf = c.ufEmpresa !== configAvisos.ufEmpresa;
+  configAvisos = c;
+  definirUfDocumentos(c.ufEmpresa);
+  if (mudouUf && estadoDocumentos) {
+    desenharListaDocumentos(estadoDocumentos);
+    atualizarAreaDocumentos(estadoDocumentos);
+  }
+}
 /** .psxml da pasta de destino com a mesma chave da nota aberta. */
 let conferidosAtuais: Conferido[] = [];
 /** CNPJ e conferidos já chegaram para a nota aberta. */
@@ -2722,7 +2746,7 @@ async function prepararAvisos(n: Nota): Promise<void> {
     ]),
   );
   if (geracao !== geracaoAvisos) return;
-  configAvisos = config;
+  aplicarConfigAvisos(config);
   conferidosAtuais = conferidos;
   avisosProntos = true;
   atualizarAvisos();
@@ -4221,6 +4245,14 @@ async function criarColunaAnotacao(
   return r.status === 'ok' ? { id } : { erro: r.mensagem };
 }
 
+/**
+ * Por que a ferramenta "ST, MVA e CFOP" não roda pela empresa: falta a UF.
+ * null quando está tudo certo.
+ */
+function problemaEmpresaST(): string | null {
+  return configAvisos.ufEmpresa ? null : MOTIVO_SEM_UF;
+}
+
 const ferramentaST: FerramentaJanela = {
   id: 'st-mva-cfop',
   titulo: TITULO_FERRAMENTA_ST,
@@ -4230,12 +4262,25 @@ const ferramentaST: FerramentaJanela = {
       rotulo: 'Documentos de referência',
       executar: () => abrirAreaDocumentos(),
     };
+    const empresa = problemaEmpresaST();
+    if (empresa)
+      return {
+        texto: empresa,
+        acao: {
+          rotulo: 'Configurações',
+          executar: () => abrirConfiguracoes('geral'),
+        },
+      };
     if (!estadoDocumentos?.st)
       return {
-        texto:
-          'Carregue a planilha de ST de Sergipe para usar esta ferramenta.',
+        texto: `Carregue ${aPlanilhaST()} para usar esta ferramenta.`,
         acao: atalho,
       };
+    const outraUf = mensagemOutraUf(
+      estadoDocumentos.st.uf,
+      configAvisos.ufEmpresa,
+    );
+    if (outraUf) return { texto: outraUf, acao: atalho };
     if (!estadoDocumentos.tipi)
       return {
         texto: 'TIPI não carregada: roda sem conferir NCM e IPI.',
@@ -4243,7 +4288,11 @@ const ferramentaST: FerramentaJanela = {
       };
     return null;
   },
-  podeRodar: () => aberto !== null && estadoDocumentos?.st != null,
+  podeRodar: () =>
+    aberto !== null &&
+    estadoDocumentos?.st != null &&
+    problemaEmpresaST() === null &&
+    mensagemOutraUf(estadoDocumentos.st.uf, configAvisos.ufEmpresa) === null,
   documentos: () => (estadoDocumentos ? botoesDocumento(estadoDocumentos) : []),
   rodar: async () => {
     if (!aberto) return;
@@ -4251,17 +4300,25 @@ const ferramentaST: FerramentaJanela = {
     const r = await window.psApi.analisarST({
       itens: itensParaAnalise(nota.itens),
       uf: nota.emitente.endereco.UF,
-      ufDestino: nota.destinatario.endereco.UF,
       cnpj: nota.emitente.CNPJ,
     });
     if (r.status === 'sem-st') {
       atualizarDocumentos();
       return;
     }
+    if (r.status === 'sem-empresa') {
+      mostrarMensagem(r.mensagem, 'erro');
+      painel.atualizarFerramentas();
+      return;
+    }
     abrirFerramentaST({
       nota,
       anotacoes,
       resultado: r,
+      empresa: {
+        atividade: configAvisos.atividadeEmpresa,
+        fidelizacao: configAvisos.fidelizacaoEmpresa,
+      },
       colunasAnotacao: colunasAtuais().filter((c) => c.anotacao),
       criarColuna: criarColunaAnotacao,
       campos: ferramentasAtivas().camposST,
@@ -4643,7 +4700,9 @@ window.psApi.aoMudarAvisos(() => {
   window.psApi
     .configAvisos()
     .then((c) => {
-      configAvisos = c;
+      aplicarConfigAvisos(c);
+      // A UF da empresa liga ou apaga a ferramenta "ST, MVA e CFOP".
+      painel.atualizarFerramentas();
       if (aberto && avisosProntos) {
         atualizarAvisos();
         atualizarLeitura();
@@ -4658,6 +4717,15 @@ ligarConfiguracoes({
   escolherPasta,
 });
 atualizarDocumentos();
+// A empresa (UF, atividade): a ferramenta "ST, MVA e CFOP" e os nomes dos
+// documentos dependem dela desde a tela inicial.
+window.psApi
+  .configAvisos()
+  .then((c) => {
+    aplicarConfigAvisos(c);
+    painel.atualizarFerramentas();
+  })
+  .catch((erro: unknown) => console.error(erro));
 // Uma página recarregada começa sem pendências.
 window.psApi.informarPendentes(false);
 // Duplo clique num .psxml: com o app fechado, o arquivo vem na abertura; com

@@ -1,18 +1,30 @@
-// Tabela de substituição tributária (ICMS-ST) de Sergipe, no leiaute do
-// Portal ST do CONFAZ (portal-st-se-vNNNN.xlsx). Lógica pura: recebe as abas
+// Tabela de substituição tributária (ICMS-ST) de uma UF, no leiaute do
+// Portal ST do CONFAZ (o .xlsx da página da UF). Lógica pura: recebe as abas
 // já lidas (fiscal/xlsx.ts) e devolve uma linha por NCM, mais um relatório do
 // que não foi entendido. A busca devolve todos os candidatos de um NCM para
 // uma pessoa confirmar; nunca escolhe sozinha quando há mais de um.
 //
 // Cada aba de segmento tem um cabeçalho em linha diferente. Acima dele vêm a
-// versão, a data de produção de efeitos e a linha "ANEXO X – SEGMENTO: Y".
+// versão, a UF ("Unidade Federada Destinatária / Declarante: SP"), a data de
+// produção de efeitos e a linha "ANEXO X – SEGMENTO: Y".
+//
+// As UFs escrevem a planilha de jeitos diferentes:
+// - Sem coluna de NCM (SP, PE, PR e GO não têm em nenhuma aba): as linhas
+//   entram com o NCM vazio e só são achadas pelo CEST da nota.
+// - MVA por alíquota interestadual (4, 7 e 12%) já ajustada, ou só a MVA
+//   original numa coluna sem alíquota no título: essa vale para a operação
+//   interna; para a interestadual a planilha não traz o valor (soOriginal).
+// - Alíquota interna como texto ("19% + 1% (FECOEP)") ou como número (0,22)
+//   com o texto na coluna "Especificação Alíq. Interna" ("20% + 2% (FECOEP)").
+//   O nome do fundo de pobreza muda de UF para UF (FECOEP, FCP, FECOP).
 // As colunas são achadas pelo título; a aba "Leiaute" é só o modelo e fica de
 // fora.
 
+import { ufDoTexto } from './uf';
 import { letraColuna, type Aba, type ValorCelula } from './xlsx';
 
-/** Alíquotas interestaduais das colunas de MVA. A de 19 é a da operação interna. */
-export const ALIQUOTAS_MVA = ['4', '7', '12', '19'] as const;
+/** Colunas de MVA: as alíquotas interestaduais e a da operação interna. */
+export const ALIQUOTAS_MVA = ['4', '7', '12', 'interna'] as const;
 export type AliquotaMva = (typeof ALIQUOTAS_MVA)[number];
 
 /** MVA em fração (0.5694 = 56,94%); null quando a célula está vazia ou com "-". */
@@ -22,6 +34,20 @@ export interface JogoMva {
   /** Título do jogo na planilha, como "MVA-ST 1" ou "MVA Estado não signatário". */
   rotulo: string;
   porAliquota: MvaPorAliquota;
+  /**
+   * A planilha só traz a MVA original do jogo (coluna sem alíquota no
+   * título): ela está em porAliquota.interna, e as interestaduais ficam
+   * vazias. Ausente = false.
+   */
+  soOriginal?: boolean;
+}
+
+/** Fundo de pobreza somado à alíquota interna, com o nome que a planilha usa. */
+export interface FundoPobreza {
+  /** "FECOEP", "FCP", "FECOP"...; vazio quando a planilha não diz o nome ("21% +2%"). */
+  nome: string;
+  /** Em percentual (2 em "20% + 2% (FECOEP)"). */
+  percentual: number;
 }
 
 export interface AliquotaInterna {
@@ -58,7 +84,7 @@ export interface LinhaST {
   jogosMva: JogoMva[];
   aliquotaInterna: AliquotaInterna | null;
   /**
-   * Acordos com Sergipe das colunas de estados da aba ("AC, AL, AM, BA" no
+   * Acordos com a UF da planilha, das colunas de estados da aba ("AC, AL, AM, BA" no
    * título, "PT 97/10" na célula). Lista vazia: a aba tem as colunas, mas a
    * linha não tem acordo. null: a aba não tem essas colunas (ou a base foi
    * gravada antes de elas serem lidas).
@@ -97,6 +123,12 @@ export interface RelatorioAba {
 export interface RelatorioST {
   versao: string;
   vigencia: string;
+  /**
+   * UF que a planilha declara ("Unidade Federada Destinatária / Declarante"),
+   * a da maioria das abas; null quando nenhuma aba diz. Ausente nas bases
+   * gravadas antes deste campo.
+   */
+  uf?: string | null;
   abas: RelatorioAba[];
   problemas: ProblemaST[];
   totalLinhas: number;
@@ -118,6 +150,8 @@ interface Colunas {
   ncm?: number;
   descricao?: number;
   aliquotaInterna?: number;
+  /** "Especificação Alíq. Interna": o texto com o fundo de pobreza, em algumas UFs. */
+  especificacaoAliquota?: number;
   inicioValidade?: number;
   /** Colunas de estados/protocolos, com as UFs do título. */
   protocolos: { coluna: number; ufs: string[] }[];
@@ -130,12 +164,14 @@ export function lerTabelaST(abas: Aba[]): TabelaST {
   const relatorios: RelatorioAba[] = [];
   let versao = '';
   let vigencia = '';
+  const ufsAbas: { aba: string; uf: string }[] = [];
 
   for (const aba of abas) {
     if (ABAS_IGNORADAS.has(semAcento(aba.nome).toLowerCase())) continue;
     const r = lerAba(aba, problemas);
     linhas.push(...r.linhas);
     relatorios.push(r.relatorio);
+    if (r.uf) ufsAbas.push({ aba: aba.nome, uf: r.uf });
     if (!versao) versao = r.versao;
     if (!vigencia) vigencia = r.vigencia;
     if (r.versao && r.versao !== versao) {
@@ -147,11 +183,22 @@ export function lerTabelaST(abas: Aba[]): TabelaST {
       });
     }
   }
+  const uf = ufDaMaioria(ufsAbas.map((u) => u.uf));
+  for (const u of ufsAbas) {
+    if (u.uf !== uf)
+      problemas.push({
+        aba: u.aba,
+        celula: '',
+        valor: u.uf,
+        motivo: `a aba diz que é da UF ${u.uf}; a maioria das abas é de ${uf}`,
+      });
+  }
   return {
     linhas,
     relatorio: {
       versao,
       vigencia,
+      uf,
       abas: relatorios,
       problemas,
       totalLinhas: linhas.length,
@@ -167,6 +214,7 @@ function lerAba(
   relatorio: RelatorioAba;
   versao: string;
   vigencia: string;
+  uf: string | null;
 } {
   const notas: string[] = [];
   const problema = (celula: string, valor: unknown, motivo: string): void => {
@@ -190,11 +238,13 @@ function lerAba(
   let vigencia = '';
   let anexo = '';
   let segmentoOficial = '';
+  let uf: string | null = null;
   let iCab = -1;
   for (let i = 0; i < aba.linhas.length && iCab < 0; i++) {
     const textos = aba.linhas[i]
       .filter((v) => v !== undefined)
       .map((v) => String(v).trim());
+    uf ??= ufDaLinha(textos);
     for (const t of textos) {
       const v = /^Vers[ãa]o:\s*(\S+)/i.exec(t);
       if (v) versao = v[1];
@@ -218,7 +268,7 @@ function lerAba(
       '',
       'linha de cabeçalho (ITEM e CEST) não encontrada; aba ignorada',
     );
-    return { linhas: [], relatorio, versao, vigencia };
+    return { linhas: [], relatorio, versao, vigencia, uf };
   }
   relatorio.linhaCabecalho = iCab + 1;
   if (!anexo)
@@ -238,7 +288,7 @@ function lerAba(
     notas,
     problema,
   );
-  if (!colunas) return { linhas: [], relatorio, versao, vigencia };
+  if (!colunas) return { linhas: [], relatorio, versao, vigencia, uf };
 
   const linhas: LinhaST[] = [];
   for (let i = iCab + (temSubcabecalho ? 2 : 1); i < aba.linhas.length; i++) {
@@ -268,14 +318,18 @@ function lerAba(
       const valor = numeroMva(l[m.coluna], (motivo) =>
         problema(ref(m.coluna), l[m.coluna], motivo),
       );
-      if (m.aliquota === 'unica')
-        for (const a of ALIQUOTAS_MVA) porAliquota[a] = valor;
-      else porAliquota[m.aliquota] = valor;
+      // Coluna sem alíquota no título: a MVA original, que é a da operação
+      // interna. Não preenche as interestaduais (não é a ajustada).
+      porAliquota[m.aliquota === 'unica' ? 'interna' : m.aliquota] = valor;
     }
-    const jogosMva = [...jogos].map(([rotulo, porAliquota]) => ({
-      rotulo,
-      porAliquota,
-    }));
+    const jogosMva: JogoMva[] = [...jogos].map(([rotulo, porAliquota]) => {
+      const soOriginal = colunas.mva.every(
+        (m) => m.jogo !== rotulo || m.aliquota === 'unica',
+      );
+      return soOriginal
+        ? { rotulo, porAliquota, soOriginal }
+        : { rotulo, porAliquota };
+    });
     // Coluna que a aba não tem: célula vazia (undefined), como antes.
     const celula = (c: number | undefined) =>
       c === undefined ? undefined : l[c];
@@ -291,6 +345,7 @@ function lerAba(
       jogosMva,
       aliquotaInterna: aliquotaInterna(
         celula(colunas.aliquotaInterna),
+        celula(colunas.especificacaoAliquota),
         (motivo) =>
           problema(
             ref(colunas.aliquotaInterna),
@@ -309,14 +364,20 @@ function lerAba(
     };
 
     const celulaNcm = colunas.ncm === undefined ? undefined : l[colunas.ncm];
+    if (colunas.ncm === undefined) {
+      // Aba sem coluna de NCM: a linha entra só para a busca pelo CEST.
+      relatorio.linhasSemNcm++;
+      linhas.push({ ...base, ncm: '', ncmOriginal: '' });
+      continue;
+    }
     const ncms = ncmsDaCelula(celulaNcm, (motivo, valor) =>
       problema(ref(colunas.ncm), valor, motivo),
     );
     if (ncms.length === 0) {
+      // Sem NCM legível: a linha fica só para a busca pelo CEST.
       relatorio.linhasSemNcm++;
-      if (colunas.ncm !== undefined && celulaNcm !== undefined) continue; // já reportado
-      if (colunas.ncm !== undefined)
-        problema(ref(colunas.ncm), '', 'NCM vazio');
+      linhas.push({ ...base, ncm: '', ncmOriginal: texto(celulaNcm) });
+      if (celulaNcm === undefined) problema(ref(colunas.ncm), '', 'NCM vazio');
       continue;
     }
     for (const ncm of ncms) {
@@ -327,11 +388,11 @@ function lerAba(
   if (colunas.ncm === undefined) {
     notas.push(
       relatorio.linhasProduto === 1
-        ? 'aba sem coluna NCM: 1 linha de produto fica fora da busca por NCM'
-        : `aba sem coluna NCM: ${relatorio.linhasProduto} linhas de produto ficam fora da busca por NCM`,
+        ? 'aba sem coluna NCM: 1 linha de produto é achada só pelo CEST da nota'
+        : `aba sem coluna NCM: ${relatorio.linhasProduto} linhas de produto são achadas só pelo CEST da nota`,
     );
   }
-  return { linhas, relatorio, versao, vigencia };
+  return { linhas, relatorio, versao, vigencia, uf };
 }
 
 function acharColunas(
@@ -361,6 +422,7 @@ function acharColunas(
     descricao: achar(/^descri/i),
     inicioValidade: achar(/vigencia|inicio de validade/i),
     aliquotaInterna: achar(/^aliq(uota|\.)?\s*interna/i),
+    especificacaoAliquota: achar(/especifica\S*\s+aliq(uota|\.)?\s*interna/i),
     protocolos: [],
     mva: [],
   };
@@ -370,9 +432,8 @@ function acharColunas(
       colunas.protocolos.push({ coluna: c, ufs: ufsDoTexto(t) });
   }
   if (colunas.aliquotaInterna === undefined) {
-    colunas.aliquotaInterna = achar(
-      /especifica\S*\s+aliq(uota|\.)?\s*interna/i,
-    );
+    colunas.aliquotaInterna = colunas.especificacaoAliquota;
+    colunas.especificacaoAliquota = undefined;
     if (colunas.aliquotaInterna !== undefined) {
       notas.push(
         `alíquota interna lida da coluna "${titulos[colunas.aliquotaInterna]}" (não há outra)`,
@@ -423,7 +484,7 @@ function acharColunas(
       if (/mva/i.test(t)) {
         colunas.mva.push({ coluna: c, jogo: rotulo, aliquota: 'unica' });
         notas.push(
-          `coluna ${letraColuna(c)} "${t}" sem alíquota no título: a MVA vale para 4, 7, 12 e 19`,
+          `coluna ${letraColuna(c)} "${t}" sem alíquota no título: lida como MVA original (operação interna)`,
         );
       } else {
         problema(
@@ -437,7 +498,7 @@ function acharColunas(
     const original = /(\d+(?:\s*a\s*\d+)?)\s*%/.exec(subTitulo || t)?.[1];
     if (original && original.replace(/\s/g, '') !== aliquota) {
       notas.push(
-        `coluna ${letraColuna(c)} "${subTitulo || t}" lida como MVA de ${aliquota}% (operação interna)`,
+        `coluna ${letraColuna(c)} "${subTitulo || t}" lida como MVA da operação interna`,
       );
     }
     colunas.mva.push({ coluna: c, jogo: rotulo, aliquota });
@@ -446,23 +507,28 @@ function acharColunas(
   return colunas;
 }
 
-/** "MVA-ST 1 Alíquota de 4%" -> "MVA-ST 1"; "Alíquota de 4%" -> "MVA-ST". */
+/**
+ * "MVA-ST 1 Alíquota de 4%" -> "MVA-ST 1"; "Alíquota de 4%" -> "MVA-ST";
+ * "MVA-ST 1 (Aliq. Interestadual de 4%)" -> "MVA-ST 1"; "MVA-ST (ORIGINAL)"
+ * -> "MVA-ST" (a ajustada e a original de um jogo ficam juntas).
+ */
 function rotuloJogo(titulo: string): string {
   const r = titulo
-    .replace(/al[íi]quota de.*$/i, '')
+    .replace(/\(\s*original\s*\)/i, '')
+    .replace(/\(?\s*al[íi]q(uota|\.)?\s*(interestadual\s*)?de\b.*$/i, '')
     .replace(/\d+(\s*a\s*\d+)?\s*%.*$/, '')
     .replace(/\s+/g, ' ')
     .trim();
   return r || 'MVA-ST';
 }
 
-/** Alíquota interestadual do título da coluna; 18, 19 e "18 a 27" contam como a interna (19). */
+/** Alíquota interestadual do título da coluna; de 17 a 27 ("18 a 27") é a da operação interna. */
 function aliquotaDoTitulo(titulo: string): AliquotaMva | undefined {
   const m = /(\d+(?:[.,]\d+)?)(?:\s*a\s*\d+)?\s*%/.exec(titulo);
   if (!m) return undefined;
   const n = Math.round(Number(m[1].replace(',', '.')));
   if (n === 4 || n === 7 || n === 12) return String(n) as AliquotaMva;
-  if (n >= 17 && n <= 27) return '19';
+  if (n >= 17 && n <= 27) return 'interna';
   return undefined;
 }
 
@@ -492,15 +558,30 @@ function numeroMva(
   return n;
 }
 
+/**
+ * Alíquota interna da linha. `especificacao`: o texto da coluna
+ * "Especificação Alíq. Interna"; quando ele traz o fundo de pobreza
+ * ("20% + 2% (FECOEP)") e a célula da alíquota é só o número, vale o texto,
+ * que diz as partes.
+ */
 function aliquotaInterna(
   v: ValorCelula | undefined,
+  especificacao: ValorCelula | undefined,
   problema: (motivo: string) => void,
 ): AliquotaInterna | null {
+  const espec = typeof especificacao === 'string' ? especificacao.trim() : '';
+  if (
+    espec &&
+    separarFundo(espec)?.fundo &&
+    (v === undefined || typeof v === 'number' || !/\+/.test(v))
+  )
+    return aliquotaInterna(espec, undefined, problema);
   if (v === undefined) return null;
   if (typeof v === 'number') {
     const pct = v < 1 ? arredondar(v * 100) : v;
     return { texto: `${String(pct).replace('.', ',')}%`, numero: pct };
   }
+  if (/^[-–]+$/.test(v.trim())) return null;
   const partes = [...v.matchAll(/(\d+(?:[.,]\d+)?)\s*%/g)].map((m) =>
     Number(m[1].replace(',', '.')),
   );
@@ -508,9 +589,39 @@ function aliquotaInterna(
     problema('alíquota interna sem percentual');
     return { texto: v, numero: null };
   }
+  // "21% +2%": a última parte não tem o %, mas entra na soma.
+  const separado = separarFundo(v);
+  const numero = separado
+    ? separado.aliquota + (separado.fundo?.percentual ?? 0)
+    : partes.reduce((a, b) => a + b, 0);
+  return { texto: v.trim(), numero: arredondar(numero) };
+}
+
+/**
+ * Separa a alíquota do fundo de pobreza no texto da planilha, do jeito que
+ * cada UF escreve: "19% + 1% (FECOEP)", "17%+ 2% (FCP)", "19% + 2% (*FCP)",
+ * "25% + 2%(FECOP)", "27% + 2% FECOP", "21% + 2% de FECOP", "21% +2%" (sem
+ * o nome) e "21% NÃO TEM FECOP" (sem fundo). null quando o texto não segue
+ * nenhum desses jeitos; `fundo` null quando não há fundo.
+ */
+export function separarFundo(
+  texto: string,
+): { aliquota: number; fundo: FundoPobreza | null } | null {
+  const t = texto.replace(/\s+/g, ' ').trim();
+  const n = (s: string) => Number(s.replace(',', '.'));
+  const so =
+    /^(\d+(?:[.,]\d+)?)\s*%(?:\s*(?:n[ãa]o tem|sem)\s+[A-Za-zÀ-ú*]+)?$/i.exec(
+      t,
+    );
+  if (so) return { aliquota: n(so[1]), fundo: null };
+  const m =
+    /^(\d+(?:[.,]\d+)?)\s*%\s*\+\s*(\d+(?:[.,]\d+)?)\s*%?\s*(?:\(\s*\*?\s*([A-Za-zÀ-ú]+)\s*\)|(?:de\s+)?\*?([A-Za-zÀ-ú]+))?$/i.exec(
+      t,
+    );
+  if (!m) return null;
   return {
-    texto: v.trim(),
-    numero: arredondar(partes.reduce((a, b) => a + b, 0)),
+    aliquota: n(m[1]),
+    fundo: { nome: (m[3] ?? m[4] ?? '').toUpperCase(), percentual: n(m[2]) },
   };
 }
 
@@ -574,7 +685,7 @@ export function buscarST(
   if (alvo.length !== 8) throw new Error(`NCM deve ter 8 dígitos: "${ncm}"`);
   const cestAlvo = cest?.trim() ? cest.trim() : null;
   const candidatos: CandidatoST[] = linhas
-    .filter((l) => alvo.startsWith(l.ncm))
+    .filter((l) => l.ncm !== '' && alvo.startsWith(l.ncm))
     .map((l) => ({
       linha: l,
       digitos: l.ncm.length,
@@ -639,7 +750,7 @@ export function outrasLinhasDoComeco(
   if (alvo.length !== 8) return null;
   const comeco = alvo.slice(0, 4);
   const outras = linhas.filter(
-    (l) => l.ncm.startsWith(comeco) && !alvo.startsWith(l.ncm),
+    (l) => l.ncm !== '' && l.ncm.startsWith(comeco) && !alvo.startsWith(l.ncm),
   );
   if (outras.length === 0) return null;
   return {
@@ -678,7 +789,53 @@ function protocolosDaLinha(
 }
 
 function vazio(): MvaPorAliquota {
-  return { '4': null, '7': null, '12': null, '19': null };
+  return { '4': null, '7': null, '12': null, interna: null };
+}
+
+/**
+ * UF da linha "Unidade Federada Destinatária / Declarante: SP". O valor pode
+ * vir na mesma célula ou na seguinte (o título cortado, "... / Declaran").
+ */
+function ufDaLinha(textos: string[]): string | null {
+  for (let i = 0; i < textos.length; i++) {
+    const t = textos[i];
+    if (!/Destinat[áa]ria|Declarante/i.test(t)) continue;
+    const mesma = /Declarante\s*:\s*(.+)$/i.exec(t)?.[1];
+    const valor = (mesma ?? textos[i + 1] ?? '').trim();
+    const uf = ufDoTexto(valor);
+    if (uf) return uf;
+  }
+  return null;
+}
+
+/** A UF que mais aparece; no empate, a primeira. null com a lista vazia. */
+function ufDaMaioria(ufs: string[]): string | null {
+  const conta = new Map<string, number>();
+  for (const u of ufs) conta.set(u, (conta.get(u) ?? 0) + 1);
+  let melhor: string | null = null;
+  for (const [u, n] of conta)
+    if (melhor === null || n > conta.get(melhor)!) melhor = u;
+  return melhor;
+}
+
+/**
+ * Linhas gravadas antes de a coluna da operação interna se chamar
+ * "interna" (era "19"): converte ao carregar a base.
+ */
+export function normalizarLinhasST(linhas: LinhaST[]): LinhaST[] {
+  for (const l of linhas) {
+    for (const p of [
+      l.mvaPorAliquota,
+      ...l.jogosMva.map((j) => j.porAliquota),
+    ]) {
+      const antigo = p as Partial<Record<string, number | null>>;
+      if ('19' in antigo && !('interna' in antigo)) {
+        antigo.interna = antigo['19'] ?? null;
+        delete antigo['19'];
+      }
+    }
+  }
+  return linhas;
 }
 
 function texto(v: ValorCelula | undefined): string {

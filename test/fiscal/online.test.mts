@@ -5,7 +5,6 @@ import {
   ARQUIVO_TIPI,
   LIMITE_PAGINA,
   MENSAGEM_REDIRECIONAMENTO,
-  PAGINA_ST,
   RedirecionamentoError,
   baixarArquivo,
   lerCabecalhos,
@@ -15,6 +14,7 @@ import {
   versoesConfaz,
   type Buscar,
 } from '../../src/fiscal/online.ts';
+import { PAGINA_ST_UF } from '../../src/fiscal/uf.ts';
 
 // Página inventada no formato da do CONFAZ: links "Versão 00XX" com o .xlsx,
 // a vigência depois do link, um link vazio no meio e a 0021 e a 0020 com a
@@ -75,26 +75,26 @@ describe('online: página do CONFAZ', () => {
 
   it('versão nova pelo número, mesmo com a mesma vigência', async () => {
     const { buscar, pedidos } = falsa(() => new Response(pagina));
-    const r = await verificarST(info({ versao: '0020' }), buscar, agora);
+    const r = await verificarST(info({ versao: '0020' }), buscar, 'SE', agora);
     assert.equal(r.estado, 'nova');
     assert.equal(r.disponivel?.versao, '0021');
     assert.equal(r.disponivel?.url, `${BASE}/portal-st-se-v0021-1.xlsx`);
     assert.match(r.detalhe, /0021.*carregada: 0020/);
     assert.equal(pedidos.length, 1);
-    assert.equal(pedidos[0].url, PAGINA_ST);
+    assert.equal(pedidos[0].url, PAGINA_ST_UF.SE);
     assert.ok(pedidos[0].init.signal, 'com tempo limite');
   });
 
   it('atualizado quando a carregada é a maior', async () => {
     const { buscar } = falsa(() => new Response(pagina));
-    const r = await verificarST(info({ versao: '0021' }), buscar, agora);
+    const r = await verificarST(info({ versao: '0021' }), buscar, 'SE', agora);
     assert.equal(r.estado, 'atualizado');
     assert.equal(r.disponivel, null);
   });
 
   it('sem planilha carregada: mostra a disponível', async () => {
     const { buscar } = falsa(() => new Response(pagina));
-    const r = await verificarST(null, buscar, agora);
+    const r = await verificarST(null, buscar, 'SE', agora);
     assert.equal(r.estado, 'nova');
     assert.equal(r.disponivel?.versao, '0021');
   });
@@ -104,7 +104,8 @@ describe('online: página do CONFAZ', () => {
       throw new TypeError('fetch failed');
     };
     assert.equal(
-      (await verificarST(info({ versao: '0019' }), semRede, agora)).estado,
+      (await verificarST(info({ versao: '0019' }), semRede, 'SE', agora))
+        .estado,
       'sem-conexao',
     );
     const lenta: Buscar = (_url, init) =>
@@ -119,12 +120,18 @@ describe('online: página do CONFAZ', () => {
 
   it('página sem versões ou com erro: "não consegui verificar" com a página', async () => {
     const vazia = falsa(() => new Response('<html>manutenção</html>'));
-    const r = await verificarST(info({ versao: '0019' }), vazia.buscar, agora);
+    const r = await verificarST(
+      info({ versao: '0019' }),
+      vazia.buscar,
+      'SE',
+      agora,
+    );
     assert.equal(r.estado, 'nao-verificou');
-    assert.equal(r.pagina, PAGINA_ST);
+    assert.equal(r.pagina, PAGINA_ST_UF.SE);
     const erro = falsa(() => new Response('', { status: 500 }));
     assert.equal(
-      (await verificarST(info({ versao: '0019' }), erro.buscar, agora)).estado,
+      (await verificarST(info({ versao: '0019' }), erro.buscar, 'SE', agora))
+        .estado,
       'nao-verificou',
     );
   });
@@ -256,7 +263,7 @@ describe('online: redirecionamento não é seguido (T16)', () => {
 
   it('as três buscas pedem redirect: manual', async () => {
     const st = falsa(() => new Response(pagina));
-    await verificarST(info({ versao: '0019' }), st.buscar, agora);
+    await verificarST(info({ versao: '0019' }), st.buscar, 'SE', agora);
     const tipi = falsa(
       () =>
         new Response('x', {
@@ -294,6 +301,7 @@ describe('online: redirecionamento não é seguido (T16)', () => {
       const st = await verificarST(
         info({ versao: '0019' }),
         falsa(resposta).buscar,
+        'SE',
         agora,
       );
       assert.equal(st.estado, 'nao-verificou');
@@ -323,6 +331,7 @@ describe('online: redirecionamento não é seguido (T16)', () => {
     const r = await verificarST(
       info({ versao: '0019' }),
       falsa(() => new Response(corpo)).buscar,
+      'SE',
       agora,
     );
     assert.equal(r.estado, 'nao-verificou');
@@ -340,6 +349,7 @@ describe('online: redirecionamento não é seguido (T16)', () => {
             headers: { 'content-length': String(6 * 1024 * 1024) },
           }),
       ).buscar,
+      'SE',
       agora,
     );
     assert.equal(declarada.estado, 'nao-verificou');
