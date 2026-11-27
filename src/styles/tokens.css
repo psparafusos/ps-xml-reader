@@ -212,6 +212,8 @@
   --largura-painel: 1280px;
   /* Área Documentos de referência. */
   --largura-painel-documentos: 860px;
+  /* Detalhe de um arquivo (src/detalheDocumento.ts). */
+  --largura-detalhe-documento: 620px;
   /* Janela da ferramenta ST, MVA e CFOP. */
   --largura-painel-st: 1240px;
   --largura-lista-colunas: 320px;

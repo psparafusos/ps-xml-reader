@@ -3,6 +3,11 @@
 // da tela de Documentos. Lógica pura, sem DOM: a tela (renderer.ts e
 // areaDocumentos.ts) desenha a partir daqui, e os testes conferem o mapa.
 
+import {
+  NOME_CADASTRO,
+  seloCadastro,
+  textoExtracao,
+} from './cadastro/documento';
 import { NOME_DOCUMENTO, type TipoDocumento } from './fiscal/documentos';
 import type { ResultadoVerificacao } from './fiscal/online';
 import type { SinalEstado } from './icones';
@@ -118,8 +123,22 @@ function problemasDeLeitura(tipo: TipoDocumento, e: EstadoDocumentos): boolean {
   return !!l && (l.totalProblemas > 0 || l.segmentosIncompletos.length > 0);
 }
 
+/** Os documentos de referência e o cadastro do sistema de gestão. */
+export type TipoArquivo = TipoDocumento | 'cadastro';
+
+/**
+ * Quem depende de cada arquivo (o "Usado por" do detalhe da tela inicial):
+ * ferramentas do painel e colunas da Conferência.
+ */
+export const USADO_POR: Record<TipoArquivo, readonly string[]> = {
+  st: ['ST, MVA e CFOP'],
+  tipi: ['ST, MVA e CFOP'],
+  combustiveis: ['ST, MVA e CFOP nos lubrificantes'],
+  cadastro: ['Coluna Código da casa', 'XML de importação'],
+};
+
 export interface LinhaDocumento {
-  tipo: TipoDocumento;
+  tipo: TipoArquivo;
   nome: string;
   estado: EstadoVisivel;
   /** Situação curta ("Carregado", "Faltando", "v0020 disponível, ..."). */
@@ -168,6 +187,32 @@ export function linhasDocumentos(e: EstadoDocumentos): LinhaDocumento[] {
       versaoNova: textoVersaoNova(tipo, e) !== null,
     };
   });
+}
+
+/**
+ * A linha do cadastro do sistema de gestão no cartão da tela inicial, no
+ * mesmo desenho dos documentos: carregado, a data da extração; sem ele,
+ * "Opcional, não carregado" (como o de combustíveis).
+ */
+export function linhaCadastro(e: EstadoDocumentos): LinhaDocumento {
+  const selo = seloCadastro(e.cadastro);
+  const info = e.cadastro.info;
+  return {
+    tipo: 'cadastro',
+    nome: NOME_CADASTRO,
+    estado: selo.estado,
+    situacao: selo.texto,
+    // Só a data: a hora fica no detalhe.
+    detalhe: info
+      ? `Extraído em ${textoExtracao(info.extraidoEm).replace(/ às .*$/, '')}`
+      : '',
+    versaoNova: false,
+  };
+}
+
+/** As linhas do cartão da tela inicial: os três documentos e o cadastro. */
+export function linhasArquivos(e: EstadoDocumentos): LinhaDocumento[] {
+  return [...linhasDocumentos(e), linhaCadastro(e)];
 }
 
 export interface PastilhaDocumento {

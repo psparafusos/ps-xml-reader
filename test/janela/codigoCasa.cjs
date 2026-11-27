@@ -304,13 +304,15 @@ async function casosCodigoCasa(ctx) {
         `[...new Set([...document.querySelectorAll('#nota .codigo-casa__sinal')].map((s) => Math.round(s.getBoundingClientRect().width)))]`,
       );
       confere(tamanhos.length === 1, `tamanhos dos ícones: ${tamanhos}`);
-      await aguardarPainel(
-        'Código da casa: 3 de 5 itens definidos',
-        '2 precisam de você',
+      await aguardarPainel('Código da casa: 3 de 5 itens definidos');
+      await aguardar(
+        `(document.querySelector('button.conferencia__casa-pendencia')?.innerText ?? '').includes('2 itens sem código da casa')`,
+        15000,
+        'sem a pendência "2 itens sem código da casa"',
       );
       const foco = async () => {
         await avaliar(
-          `document.querySelector('button.conferencia__casa').click()`,
+          `document.querySelector('button.conferencia__casa-pendencia').click()`,
         );
         await espera(300);
         return avaliar(`document.activeElement?.dataset.codigoCasa ?? null`);

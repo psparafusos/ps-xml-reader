@@ -23,7 +23,9 @@ import { seloVisivel, textoVersaoNova } from './estadoDocumentos';
 import { ICONES } from './icones';
 import {
   NOME_CADASTRO,
+  PARA_QUE_CADASTRO,
   seloCadastro,
+  textoCadastroCarregado,
   textoExtracao,
   textoQuantidades,
 } from './cadastro/documento';
@@ -107,6 +109,239 @@ const tamanho = (bytes: number) =>
   bytes >= 1024 * 1024
     ? `${(bytes / 1024 / 1024).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} MB`
     : `${Math.max(1, Math.round(bytes / 1024)).toLocaleString('pt-BR')} KB`;
+
+/**
+ * Confirmação de Remover (a pergunta que vale aqui e no detalhe da tela
+ * inicial): o que sai e o que muda no app; o foco fica no Cancelar.
+ */
+export async function confirmarRemocao(
+  tipo: TipoDocumento | 'cadastro',
+  arquivo: string,
+): Promise<boolean> {
+  const resposta = await perguntar({
+    titulo: `Remover ${tipo === 'cadastro' ? NOME_CADASTRO : NOME_DOCUMENTO[tipo]}?`,
+    texto:
+      tipo === 'cadastro'
+        ? `${arquivo} sai da pasta de dados do app. Para usar de novo, carregue o arquivo outra vez.`
+        : tipo === 'st'
+          ? `${arquivo} sai da base. A ferramenta "ST, MVA e CFOP" volta a pedir a planilha até você carregar outra.`
+          : tipo === 'combustiveis'
+            ? `${arquivo} sai da base. Itens de NCM 2710 e 3403 fora da planilha de ST voltam a ser tratados como sem ST.`
+            : `${arquivo} sai da base. A análise passa a rodar sem conferir NCM e IPI até você carregar outra.`,
+    botoes: [
+      { rotulo: 'Cancelar', valor: 'cancelar', principal: true },
+      { rotulo: 'Remover', valor: 'remover', perigo: true },
+    ],
+    cancelar: 'cancelar',
+  });
+  return resposta === 'remover';
+}
+
+function tabelaProblemas(problemas: LeituraDocumento['problemas']) {
+  return el(
+    'div',
+    'documento__tabela',
+    el(
+      'table',
+      '',
+      el(
+        'thead',
+        '',
+        el(
+          'tr',
+          '',
+          el('th', '', 'Célula'),
+          el('th', '', 'Motivo'),
+          el('th', '', 'Conteúdo'),
+        ),
+      ),
+      el(
+        'tbody',
+        '',
+        ...problemas.map((p) =>
+          el(
+            'tr',
+            '',
+            el('td', '', p.celula || '-'),
+            el('td', '', p.motivo),
+            el('td', 'documento__valor', p.valor || '-'),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+/**
+ * Relatório da leitura: problemas de leitura (por aba) separados do
+ * ignorado de propósito. Também o do detalhe da tela inicial
+ * (src/detalheDocumento.ts).
+ */
+export function relatorioLeitura(
+  tipo: TipoDocumento,
+  l: LeituraDocumento | null,
+) {
+  if (!l)
+    return el(
+      'section',
+      'documento__relatorio',
+      el('p', 'documento__nota', 'Relatório da leitura indisponível.'),
+    );
+  const total = l.totalProblemas;
+  return el(
+    'section',
+    'documento__relatorio',
+    el(
+      'h4',
+      'documento__subtitulo',
+      total === 0
+        ? 'Problemas de leitura: nenhum'
+        : `Problemas de leitura: ${total}`,
+    ),
+    total > 0 &&
+      el(
+        'p',
+        'documento__nota',
+        'Células que não deu para converter. O resto do documento está carregado.',
+      ),
+    ...problemasPorAba(l.problemas).map(([aba, ps]) =>
+      el(
+        'div',
+        'documento__grupo',
+        el(
+          'h5',
+          'documento__aba',
+          aba || (tipo === 'tipi' ? 'TIPI' : 'Sem aba'),
+          el('span', 'documento__quando', ` (${ps.length})`),
+        ),
+        tabelaProblemas(ps),
+      ),
+    ),
+    total > l.problemas.length &&
+      el(
+        'p',
+        'documento__nota',
+        `Mostrando ${l.problemas.length} de ${total}.`,
+      ),
+    l.segmentosIncompletos.length > 0 &&
+      el(
+        'div',
+        'documento__grupo',
+        el('h4', 'documento__subtitulo', 'Segmentos não lidos'),
+        el(
+          'p',
+          'documento__nota',
+          `${l.segmentosIncompletos.join(', ')}. Usado assim por sua confirmação: produtos desses segmentos não são achados nesta planilha.`,
+        ),
+      ),
+    l.ignorados.length > 0 &&
+      el(
+        'div',
+        'documento__grupo',
+        el('h4', 'documento__subtitulo', 'Ignorado de propósito'),
+        el(
+          'ul',
+          'documento__observacoes',
+          ...l.ignorados.map((g) =>
+            el(
+              'li',
+              '',
+              `${g.motivo}: ${g.total.toLocaleString('pt-BR')}`,
+              g.onde.length > 0 &&
+                el(
+                  'span',
+                  'documento__quando',
+                  ` (${g.onde.join(', ')}${g.total > g.onde.length && tipo === 'tipi' ? ', ...' : ''})`,
+                ),
+            ),
+          ),
+        ),
+      ),
+    l.observacoes.length > 0 &&
+      el(
+        'div',
+        'documento__grupo',
+        el('h4', 'documento__subtitulo', 'Observações'),
+        el(
+          'ul',
+          'documento__observacoes',
+          ...l.observacoes.map((o) => el('li', '', o)),
+        ),
+      ),
+  );
+}
+
+/** Relatório da leitura do cadastro: os pontos de atenção e as observações. */
+export function relatorioCadastroLido(info: InfoCadastro): HTMLElement {
+  const total = info.totalPontos;
+  return el(
+    'section',
+    'documento__relatorio',
+    el(
+      'h4',
+      'documento__subtitulo',
+      total === 0
+        ? 'Pontos de atenção: nenhum'
+        : `Pontos de atenção: ${total.toLocaleString('pt-BR')}`,
+    ),
+    total > 0 &&
+      el(
+        'p',
+        'documento__nota',
+        'Registros (ou valores) que ficaram de fora. O resto do cadastro está carregado.',
+      ),
+    info.pontos.length > 0 &&
+      el(
+        'div',
+        'documento__tabela',
+        el(
+          'table',
+          '',
+          el(
+            'thead',
+            '',
+            el(
+              'tr',
+              '',
+              el('th', '', 'Onde'),
+              el('th', '', 'Motivo'),
+              el('th', '', 'Conteúdo'),
+            ),
+          ),
+          el(
+            'tbody',
+            '',
+            ...info.pontos.map((p) =>
+              el(
+                'tr',
+                '',
+                el('td', '', p.onde),
+                el('td', '', p.motivo),
+                el('td', 'documento__valor', p.valor || '-'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    total > info.pontos.length &&
+      el(
+        'p',
+        'documento__nota',
+        `Mostrando ${info.pontos.length} de ${total.toLocaleString('pt-BR')}.`,
+      ),
+    info.observacoes.length > 0 &&
+      el(
+        'div',
+        'documento__grupo',
+        el('h4', 'documento__subtitulo', 'Observações'),
+        el(
+          'ul',
+          'documento__observacoes',
+          ...info.observacoes.map((o) => el('li', '', o)),
+        ),
+      ),
+  );
+}
 
 /**
  * Caminho antigo (pastilha da barra, tela inicial, rodapé do painel): abre
@@ -227,133 +462,6 @@ export function montarAreaDocumentos(
         : 'documento__info',
       el('dt', '', rotulo),
       el('dd', '', valor),
-    );
-  }
-
-  function tabelaProblemas(problemas: LeituraDocumento['problemas']) {
-    return el(
-      'div',
-      'documento__tabela',
-      el(
-        'table',
-        '',
-        el(
-          'thead',
-          '',
-          el(
-            'tr',
-            '',
-            el('th', '', 'Célula'),
-            el('th', '', 'Motivo'),
-            el('th', '', 'Conteúdo'),
-          ),
-        ),
-        el(
-          'tbody',
-          '',
-          ...problemas.map((p) =>
-            el(
-              'tr',
-              '',
-              el('td', '', p.celula || '-'),
-              el('td', '', p.motivo),
-              el('td', 'documento__valor', p.valor || '-'),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  /** Relatório: problemas de leitura (por aba) separados do ignorado de propósito. */
-  function relatorio(tipo: TipoDocumento, l: LeituraDocumento | null) {
-    if (!l)
-      return el(
-        'section',
-        'documento__relatorio',
-        el('p', 'documento__nota', 'Relatório da leitura indisponível.'),
-      );
-    const total = l.totalProblemas;
-    return el(
-      'section',
-      'documento__relatorio',
-      el(
-        'h4',
-        'documento__subtitulo',
-        total === 0
-          ? 'Problemas de leitura: nenhum'
-          : `Problemas de leitura: ${total}`,
-      ),
-      total > 0 &&
-        el(
-          'p',
-          'documento__nota',
-          'Células que não deu para converter. O resto do documento está carregado.',
-        ),
-      ...problemasPorAba(l.problemas).map(([aba, ps]) =>
-        el(
-          'div',
-          'documento__grupo',
-          el(
-            'h5',
-            'documento__aba',
-            aba || (tipo === 'tipi' ? 'TIPI' : 'Sem aba'),
-            el('span', 'documento__quando', ` (${ps.length})`),
-          ),
-          tabelaProblemas(ps),
-        ),
-      ),
-      total > l.problemas.length &&
-        el(
-          'p',
-          'documento__nota',
-          `Mostrando ${l.problemas.length} de ${total}.`,
-        ),
-      l.segmentosIncompletos.length > 0 &&
-        el(
-          'div',
-          'documento__grupo',
-          el('h4', 'documento__subtitulo', 'Segmentos não lidos'),
-          el(
-            'p',
-            'documento__nota',
-            `${l.segmentosIncompletos.join(', ')}. Usado assim por sua confirmação: produtos desses segmentos não são achados nesta planilha.`,
-          ),
-        ),
-      l.ignorados.length > 0 &&
-        el(
-          'div',
-          'documento__grupo',
-          el('h4', 'documento__subtitulo', 'Ignorado de propósito'),
-          el(
-            'ul',
-            'documento__observacoes',
-            ...l.ignorados.map((g) =>
-              el(
-                'li',
-                '',
-                `${g.motivo}: ${g.total.toLocaleString('pt-BR')}`,
-                g.onde.length > 0 &&
-                  el(
-                    'span',
-                    'documento__quando',
-                    ` (${g.onde.join(', ')}${g.total > g.onde.length && tipo === 'tipi' ? ', ...' : ''})`,
-                  ),
-              ),
-            ),
-          ),
-        ),
-      l.observacoes.length > 0 &&
-        el(
-          'div',
-          'documento__grupo',
-          el('h4', 'documento__subtitulo', 'Observações'),
-          el(
-            'ul',
-            'documento__observacoes',
-            ...l.observacoes.map((o) => el('li', '', o)),
-          ),
-        ),
     );
   }
 
@@ -676,21 +784,7 @@ export function montarAreaDocumentos(
         'click',
         () =>
           void acao(`atualizar-${tipo}`, async () => {
-            const resposta = await perguntar({
-              titulo: `Remover ${NOME_DOCUMENTO[tipo]}?`,
-              texto:
-                tipo === 'st'
-                  ? `${info.arquivo} sai da base. A ferramenta "ST, MVA e CFOP" volta a pedir a planilha até você carregar outra.`
-                  : tipo === 'combustiveis'
-                    ? `${info.arquivo} sai da base. Itens de NCM 2710 e 3403 fora da planilha de ST voltam a ser tratados como sem ST.`
-                    : `${info.arquivo} sai da base. A análise passa a rodar sem conferir NCM e IPI até você carregar outra.`,
-              botoes: [
-                { rotulo: 'Cancelar', valor: 'cancelar', principal: true },
-                { rotulo: 'Remover', valor: 'remover', perigo: true },
-              ],
-              cancelar: 'cancelar',
-            });
-            if (resposta !== 'remover') return;
+            if (!(await confirmarRemocao(tipo, info.arquivo))) return;
             estado = await window.psApi.removerDocumento(tipo);
             relatorios.delete(tipo);
             erros.delete(tipo);
@@ -786,7 +880,7 @@ export function montarAreaDocumentos(
       parcial && caixaParcial(tipo, parcial, info !== null),
       r && verificacao(tipo, r),
       el('div', 'documento__acoes', btnAtualizar, btnRelatorio),
-      info && aberto && relatorio(tipo, leitura),
+      info && aberto && relatorioLeitura(tipo, leitura),
     );
     artigo.setAttribute('aria-labelledby', tituloId);
     return artigo;
@@ -799,88 +893,13 @@ export function montarAreaDocumentos(
     estado = r.estado;
     if (r.status === 'ok') {
       erroCadastro = null;
-      const n = r.info.totalPontos;
-      status.textContent =
-        n === 0
-          ? `${NOME_CADASTRO}: carregado.`
-          : `${NOME_CADASTRO}: carregado com ${n} ${n === 1 ? 'ponto de atenção' : 'pontos de atenção'}.`;
-      relatorioCadastro = n > 0;
+      status.textContent = textoCadastroCarregado(r.info);
+      relatorioCadastro = r.info.totalPontos > 0;
       aoCadastro?.(r.info);
     } else {
       erroCadastro = { mensagem: r.mensagem, erros: r.erros };
       status.textContent = '';
     }
-  }
-
-  function relatorioDoCadastro(info: InfoCadastro): HTMLElement {
-    const total = info.totalPontos;
-    return el(
-      'section',
-      'documento__relatorio',
-      el(
-        'h4',
-        'documento__subtitulo',
-        total === 0
-          ? 'Pontos de atenção: nenhum'
-          : `Pontos de atenção: ${total.toLocaleString('pt-BR')}`,
-      ),
-      total > 0 &&
-        el(
-          'p',
-          'documento__nota',
-          'Registros (ou valores) que ficaram de fora. O resto do cadastro está carregado.',
-        ),
-      info.pontos.length > 0 &&
-        el(
-          'div',
-          'documento__tabela',
-          el(
-            'table',
-            '',
-            el(
-              'thead',
-              '',
-              el(
-                'tr',
-                '',
-                el('th', '', 'Onde'),
-                el('th', '', 'Motivo'),
-                el('th', '', 'Conteúdo'),
-              ),
-            ),
-            el(
-              'tbody',
-              '',
-              ...info.pontos.map((p) =>
-                el(
-                  'tr',
-                  '',
-                  el('td', '', p.onde),
-                  el('td', '', p.motivo),
-                  el('td', 'documento__valor', p.valor || '-'),
-                ),
-              ),
-            ),
-          ),
-        ),
-      total > info.pontos.length &&
-        el(
-          'p',
-          'documento__nota',
-          `Mostrando ${info.pontos.length} de ${total.toLocaleString('pt-BR')}.`,
-        ),
-      info.observacoes.length > 0 &&
-        el(
-          'div',
-          'documento__grupo',
-          el('h4', 'documento__subtitulo', 'Observações'),
-          el(
-            'ul',
-            'documento__observacoes',
-            ...info.observacoes.map((o) => el('li', '', o)),
-          ),
-        ),
-    );
   }
 
   /** Arquivo recusado: a mensagem, o que o validador recusou e o X que fecha. */
@@ -972,16 +991,7 @@ export function montarAreaDocumentos(
         'click',
         () =>
           void acao('atualizar-cadastro', async () => {
-            const resposta = await perguntar({
-              titulo: `Remover ${NOME_CADASTRO}?`,
-              texto: `${info.arquivo} sai da pasta de dados do app. Para usar de novo, carregue o arquivo outra vez.`,
-              botoes: [
-                { rotulo: 'Cancelar', valor: 'cancelar', principal: true },
-                { rotulo: 'Remover', valor: 'remover', perigo: true },
-              ],
-              cancelar: 'cancelar',
-            });
-            if (resposta !== 'remover') return;
+            if (!(await confirmarRemocao('cadastro', info.arquivo))) return;
             estado = await window.psApi.removerCadastro();
             relatorioCadastro = false;
             erroCadastro = null;
@@ -1012,11 +1022,7 @@ export function montarAreaDocumentos(
         ),
       ),
       arquivo,
-      el(
-        'p',
-        'documento__para-que',
-        'Opcional. Arquivo .json exportado do sistema de gestão da loja no formato "Cadastro do sistema de gestão" (versão 1): fornecedores, produtos, vínculos de código, fatores de conversão e notas já lançadas. Com ele, a coluna Código da casa da Conferência sugere, em cada item da nota, o produto da casa e o fator.',
-      ),
+      el('p', 'documento__para-que', PARA_QUE_CADASTRO),
       info &&
         el(
           'dl',
@@ -1031,7 +1037,7 @@ export function montarAreaDocumentos(
         ),
       erroCadastro && caixaErroCadastro(erroCadastro),
       el('div', 'documento__acoes', btnCarregar, btnRelatorio),
-      info && relatorioCadastro && relatorioDoCadastro(info),
+      info && relatorioCadastro && relatorioCadastroLido(info),
     );
     artigo.setAttribute('aria-labelledby', h.id);
     return artigo;
@@ -1249,3 +1255,6 @@ export function montarAreaDocumentos(
   });
   return desmontar;
 }
+
+/** O que cada documento é e de onde vem (também no detalhe da tela inicial). */
+export { dataHora, paraQue };

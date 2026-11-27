@@ -49,6 +49,7 @@ const { casosColunasFiscais } = require('./colunasFiscais.cjs');
 const { casosRascunhos } = require('./rascunhos.cjs');
 const { casosBoasVindas } = require('./boasVindas.cjs');
 const { casosCadastro } = require('./cadastro.cjs');
+const { casosArquivosInicio } = require('./arquivosInicio.cjs');
 const { casosCodigoCasa } = require('./codigoCasa.cjs');
 const { casosDocumentos, casosSaida } = require('./documentos.cjs');
 const { casosDanfeHtml } = require('./danfeHtml.cjs');
@@ -2716,6 +2717,12 @@ async function principal() {
   // Cadastro do sistema de gestão na aba Documentos de referência
   // (cadastro.cjs): carregar, recusar sem trocar o carregado, remover.
   await casosCadastro({ ...contexto, dados, tmp });
+
+  // Cartão "Documentos de referência" da tela inicial com o cadastro, nas
+  // três larguras, o detalhe de cada arquivo, o Ligar a coluna e a linha
+  // Código da casa do painel (arquivosInicio.cjs). Depois do cadastro.cjs:
+  // começa e termina sem cadastro.
+  await casosArquivosInicio({ ...contexto, dados, tmp, carregarPlanilhaST });
 
   // Rascunho das anotações: fechamento à força, recuperar, salvar,
   // descartar, Decidir depois e duplo clique (rascunhos.cjs, cada abertura
