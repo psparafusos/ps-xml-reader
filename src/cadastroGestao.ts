@@ -34,6 +34,7 @@ import {
   type ItemNota,
   type SugestaoItem,
   vinculosDoCodigo,
+  produtosDoCodigoBarras,
 } from './cadastro/casamento';
 import { buscarProdutos } from './cadastro/codigoCasa';
 import { validarTextoCadastro, type ProdutoCadastro } from './cadastro/formato';
@@ -305,7 +306,7 @@ export async function buscarNoCadastro(
  * XML de importação: para cada item, o código de barras e a unidade de venda
  * do produto escolhido e os produtos para os quais o emitente tem vínculo
  * exato do cProd (só o emitente: o sistema de gestão segue o vínculo do
- * próprio CNPJ).
+ * próprio CNPJ) e se o cEAN da nota é o código de barras de outro produto.
  */
 export async function dadosImportacao(
   pasta: string,
@@ -335,6 +336,9 @@ export async function dadosImportacao(
       codigoBarras: p?.codigoBarras ?? null,
       unidade: p?.unidade ?? '',
       vinculosCProd: vinculosDoCodigo(c.indice, emitente, texto(x.cProd)),
+      ceanDeOutroProduto: produtosDoCodigoBarras(c.indice, texto(x.cEAN)).some(
+        (outro) => outro !== codigo,
+      ),
     });
   }
   return { status: 'ok', itens };

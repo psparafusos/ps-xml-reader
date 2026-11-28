@@ -519,11 +519,12 @@ interface PsApi {
   /**
    * Para o XML de importação: o código de barras e a unidade de venda do
    * produto escolhido em cada item e os produtos para os quais o emitente
-   * tem vínculo exato do cProd.
+   * tem vínculo exato do cProd, e se o cEAN da nota é o código de barras
+   * de outro produto.
    */
   dadosImportacao(pedido: {
     emitente: string;
-    itens: { nItem: string; cProd: string; codigo: string }[];
+    itens: { nItem: string; cProd: string; cEAN: string; codigo: string }[];
   }): Promise<ResultadoDadosImportacao>;
   /**
    * Grava <base> - importacao.xml na pasta de destino. Já existe: volta

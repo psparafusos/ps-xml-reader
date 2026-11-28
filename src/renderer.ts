@@ -3754,6 +3754,7 @@ async function gerarImportacao(): Promise<boolean> {
         .map((i) => ({
           nItem: i.nItem,
           cProd: i.cProd,
+          cEAN: i.cEAN,
           codigo: escolhas.get(i.nItem)!.codigo!,
         })),
     });

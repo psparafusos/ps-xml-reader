@@ -210,10 +210,21 @@ primeiro que acha algum produto decide:
   com o mesmo código gravado duas vezes no fornecedor e com o código de
   barras repetido em dois produtos (ou o mesmo GTIN gravado como vínculo de
   dois produtos).
+- **Conflito entre a filial e o código de barras**: quando o vínculo de
+  outra filial, (b) ou (c) na raiz, decide por um produto só e o `cEAN` da
+  nota aponta outro produto pelo (d) ou pelo (e), o item também fica
+  ambíguo, com os dois na lista, e o aviso diz o conflito ("O vínculo de
+  outra filial do fornecedor aponta o produto 1001; o código de barras da
+  nota aponta o produto 1002."). A ordem dos caminhos não muda e nada vira
+  sugestão única: um vínculo antigo de filial pode estar errado, e o código
+  de barras do fornecedor também. O pior caso é pedir a escolha num item em
+  que a filial estava certa.
 - **Rebaixamento**: a confiança cai um nível (alta para média, média para
   baixa) quando o produto está inativo e quando o código foi reaproveitado
-  (`reaproveitado_em`) sem compra do fornecedor depois disso (pela
-  `ultima_entrada` do fator).
+  (`reaproveitado_em`) sem compra depois disso de quem tem o vínculo (a
+  `ultima_entrada` mais recente dos fatores desse fornecedor para o
+  produto). Com o vínculo de uma filial, conta a compra da filial, e não a
+  do fator sugerido, que pode ser do emitente.
 - **Limite**: com NCM diferente, unidade do fator diferente da da nota ou
   custo fora do padrão (os avisos abaixo), a confiança alta vira média; média
   e baixa ficam como estão. O produto pode estar certo, mas a pessoa precisa
@@ -234,7 +245,8 @@ depois; NCM do cadastro diferente do da nota; unidade do fator diferente da
 da nota; custo fora do padrão (o `vUnCom` levado à unidade de venda pelo
 fator, ou direto quando a unidade é a mesma, mais de 30% acima ou abaixo do
 `custo` do cadastro; limite provisório, a calibrar com notas reais); e, nos
-ambíguos, quando só um candidato está ativo.
+ambíguos, o conflito entre a filial e o código de barras e quando só um
+candidato está ativo.
 
 **Nota já lançada**: a chave de acesso está em `notas_lancadas` (com a data
 da entrada, se veio).

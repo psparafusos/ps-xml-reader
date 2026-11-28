@@ -8,7 +8,12 @@
 // decisão lembrada ou o motor com confiança alta):
 //   1. cEAN e cEANTrib passam a ser o código de barras do produto no
 //      cadastro, como está lá. Produto sem código de barras: o item fica
-//      como veio.
+//      como veio, a não ser que leve a outro produto. Se o cEAN da nota é
+//      o código de barras de outro produto do cadastro, cEAN e cEANTrib
+//      viram "SEM GTIN"; se o emitente tem vínculo do cProd para outro
+//      produto, o cProd ganha o prefixo (regra 2). O item passa de "cai em
+//      outro produto" para "não vincula", e a pessoa vincula no sistema de
+//      gestão.
 //   2. cProd: o original, a não ser que o emitente tenha, no cadastro, um
 //      vínculo desse cProd para OUTRO produto; aí vira "PSR-" + cProd (até
 //      60 caracteres, cortando o fim do original), para o sistema de gestão
@@ -21,7 +26,10 @@
 //      entrada pareceria pronta com a quantidade errada). Fator 1 ou mesma
 //      unidade: não converte.
 // Todo o resto do texto fica igual, byte a byte: a cópia é feita trocando
-// só o conteúdo desses elementos no texto original, sem reserializar.
+// só o conteúdo desses elementos no texto original, sem reserializar. A
+// exceção é a declaração de codificação: a cópia é gravada em UTF-8, então
+// uma declaração de outra codificação (ISO-8859-1, windows-1252, UTF-16)
+// passa a dizer UTF-8.
 //
 // Lógica pura, sem DOM e sem Electron.
 
@@ -29,6 +37,9 @@ import type { EscolhaCodigoCasa } from '../cadastro/codigoCasa';
 
 /** Fim do nome do arquivo da cópia: <nome da nota> - importacao.xml. */
 export const SUFIXO_IMPORTACAO = ' - importacao.xml';
+
+/** cEAN sem código de barras, como o leiaute escreve. */
+export const SEM_GTIN = 'SEM GTIN';
 
 /** Prefixo do cProd quando o vínculo do emitente é de outro produto. */
 export const PREFIXO_CPROD = 'PSR-';
@@ -68,6 +79,8 @@ export interface DadosCadastroItem {
   unidade: string;
   /** Produtos para os quais o emitente tem vínculo exato deste cProd. */
   vinculosCProd: string[];
+  /** O cEAN da nota é o código de barras de outro produto do cadastro. */
+  ceanDeOutroProduto: boolean;
 }
 
 /** Um item da nota, com o que o plano usa. */
@@ -101,7 +114,8 @@ export interface PlanoItem {
   codigo: string | null;
   /** Os campos que mudam; null quando o item fica como veio. */
   troca: {
-    cEAN: string;
+    /** Vai no cEAN e no cEANTrib; null deixa os dois como vieram. */
+    cEAN: string | null;
     cProd: string;
     /** O cProd ganhou o prefixo (vínculo do emitente para outro produto). */
     cProdTrocado: boolean;
@@ -157,14 +171,41 @@ export function planejarImportacao(
       };
     const codigo = e.codigo;
     const barras = d.codigoBarras?.trim() ?? '';
-    if (!barras)
+    if (!barras) {
+      const outroCProd = d.vinculosCProd.some((p) => p !== codigo);
+      const semGtin = d.ceanDeOutroProduto;
+      const detalhe = `O produto ${codigo} não tem código de barras no cadastro.`;
+      if (!outroCProd && !semGtin)
+        return {
+          ...base,
+          situacao: 'sem-codigo-barras',
+          codigo,
+          troca: null,
+          detalhe,
+        };
+      const cProd = outroCProd ? cProdComPrefixo(i.cProd) : i.cProd;
+      const partes: string[] = [];
+      if (outroCProd)
+        partes.push(
+          `código ${cProd} (o código ${i.cProd} está vinculado a outro produto neste fornecedor)`,
+        );
+      if (semGtin)
+        partes.push(
+          `código de barras ${SEM_GTIN} (o da nota é de outro produto do cadastro)`,
+        );
       return {
         ...base,
         situacao: 'sem-codigo-barras',
         codigo,
-        troca: null,
-        detalhe: `O produto ${codigo} não tem código de barras no cadastro.`,
+        troca: {
+          cEAN: semGtin ? SEM_GTIN : null,
+          cProd,
+          cProdTrocado: outroCProd,
+          conversao: null,
+        },
+        detalhe: `${detalhe.slice(0, -1)}; ${partes.join('; ')}, para o sistema de gestão não levar a outro produto.`,
       };
+    }
     const venda = d.unidade.trim() || e.unidade.trim();
     const uCom = unidade(i.uCom);
     let conversao: NonNullable<PlanoItem['troca']>['conversao'] = null;
@@ -303,8 +344,10 @@ function converterLado(
 /** O <prod> de um item com as trocas do plano. */
 function trocarProd(prod: string, t: NonNullable<PlanoItem['troca']>): string {
   let r = trocarCampo(prod, 'cProd', t.cProd);
-  r = trocarCampo(r, 'cEAN', t.cEAN);
-  r = trocarCampo(r, 'cEANTrib', t.cEAN);
+  if (t.cEAN !== null) {
+    r = trocarCampo(r, 'cEAN', t.cEAN);
+    r = trocarCampo(r, 'cEANTrib', t.cEAN);
+  }
   if (t.conversao) {
     const vProd = Number(campo(r, 'vProd')?.valor ?? NaN);
     r = converterLado(r, 'Com', t.conversao, vProd);
@@ -321,9 +364,23 @@ export function marcaImportacao(agora: Date): string {
 }
 
 /**
+ * A declaração XML com encoding UTF-8: a cópia é gravada em UTF-8, e uma
+ * declaração de outra codificação faria o sistema de gestão ler os acentos
+ * errados. UTF-8 (ou utf8) e declaração sem encoding ficam como estão.
+ */
+export function declaracaoUtf8(texto: string): string {
+  return texto.replace(
+    /^(\s*<\?xml\s[^?]*?\bencoding\s*=\s*)(["'])([^"']*)\2/i,
+    (m, antes: string, aspa: string, enc: string) =>
+      /^utf-?8$/i.test(enc.trim()) ? m : `${antes}${aspa}UTF-8${aspa}`,
+  );
+}
+
+/**
  * O texto da cópia de importação a partir do texto do XML da NF-e (nfeProc
- * ou NFe). Só os itens do plano com troca mudam; a assinatura sai; a marca
- * vai logo depois da declaração XML.
+ * ou NFe). Só os itens do plano com troca mudam; a assinatura sai; a
+ * declaração passa a UTF-8 se dizia outra codificação; a marca vai logo
+ * depois da declaração XML.
  */
 export function montarImportacao(
   textoNfe: string,
@@ -357,6 +414,7 @@ export function montarImportacao(
     ),
     '',
   );
+  t = declaracaoUtf8(t);
   const marca = marcaImportacao(agora);
   const decl = /^\s*<\?xml\s[^?]*\?>/.exec(t);
   if (decl) {

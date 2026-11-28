@@ -6,6 +6,26 @@ de commit (`git log`).
 
 ## Não lançada
 
+- **Código da casa, filial contra código de barras**: quando o vínculo de
+  outra filial do fornecedor aponta um produto e o código de barras da nota
+  aponta outro, o item fica com os dois para escolher, e o aviso diz o
+  conflito ("O vínculo de outra filial do fornecedor aponta o produto 1001;
+  o código de barras da nota aponta o produto 1002."). Antes valia a filial,
+  às vezes com um produto antigo. No quadro de escolha, cada candidato traz
+  o seu motivo.
+- **Código reaproveitado**: o aviso olha a última compra de quem tem o
+  vínculo (a filial, quando o vínculo é dela), e não a do fator sugerido.
+  Um vínculo antigo de filial passava sem aviso quando o emitente tinha
+  comprado o produto depois.
+- **XML de importação, produto sem código de barras**: o item continua como
+  veio, mas o `cEAN` e o `cEANTrib` viram `SEM GTIN` quando o código de
+  barras da nota é o de outro produto do cadastro, e o `cProd` ganha o
+  `PSR-` quando o fornecedor tem vínculo desse código para outro produto.
+  Antes o sistema de gestão podia levar o item para esse outro produto.
+- **XML de importação, codificação**: a cópia, gravada em UTF-8, declara
+  UTF-8 quando a nota declarava ISO-8859-1, windows-1252 ou UTF-16. Antes
+  a cópia guardava a declaração do original, e uma nota assim com acento
+  era relida com os acentos errados.
 - **DANFE na conferência salva (.psxml)**: na aba XML de um `.psxml`, o
   **Documento** (DANFE) funciona como na janela do XML, montado só com o XML
   original guardado na conferência (nada das anotações, da ordem ou das

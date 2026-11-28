@@ -495,7 +495,7 @@ export function criarCodigoCasa(acoes: AcoesCodigoCasa): CodigoCasaTela {
             ativo: c.ativo,
             motivo: sug.caminho
               ? [
-                  MOTIVO_CAMINHO[sug.caminho],
+                  MOTIVO_CAMINHO[c.caminho ?? sug.caminho],
                   sug.codigo === c.codigo && sug.confianca !== 'nenhuma'
                     ? rotuloSinal(sug.confianca)
                     : null,
@@ -526,7 +526,9 @@ export function criarCodigoCasa(acoes: AcoesCodigoCasa): CodigoCasaTela {
                 el(
                   'p',
                   'casa-quadro__nota',
-                  `O app achou ${candidatos.length} produtos pelo mesmo caminho e não escolheu nenhum.`,
+                  sug.candidatos.some((c) => c.caminho)
+                    ? `O app achou ${candidatos.length} produtos por caminhos que não concordam e não escolheu nenhum.`
+                    : `O app achou ${candidatos.length} produtos pelo mesmo caminho e não escolheu nenhum.`,
                 ),
               ...candidatos.map(linhaOpcao),
             ),

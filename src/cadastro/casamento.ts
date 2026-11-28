@@ -15,7 +15,9 @@
 //   (f) cEAN da nota contra os códigos dos vínculos das filiais (mesma raiz);
 //   (g) cProd com cara de EAN contra o código de barras.
 // Mais de um produto no caminho que decidiu: ambíguo, com a lista, sem
-// sugestão única.
+// sugestão única. Também fica ambíguo o item em que a filial (b ou c na
+// raiz) decidiu por um produto e o cEAN da nota aponta outro pelo (d) ou
+// pelo (e): a lista traz os dois e o aviso diz o conflito.
 //
 // Lógica pura, sem Node e sem Electron, e só `import type` (o medidor,
 // scripts/medir-cadastro.mjs, usa este arquivo compilado sozinho).
@@ -125,6 +127,11 @@ export interface Candidato {
   reaproveitadoEm: string | null;
   /** CNPJ ou CPF cujo vínculo levou ao produto; null nos caminhos de código de barras. */
   fornecedor: string | null;
+  /**
+   * O caminho que achou este candidato, quando não é o da sugestão: o
+   * código de barras da nota em conflito com o vínculo de outra filial.
+   */
+  caminho?: Caminho;
 }
 
 export interface FatorSugerido {
@@ -142,6 +149,7 @@ export type TipoAviso =
   | 'inativo'
   | 'reaproveitado'
   | 'ambiguo-um-ativo'
+  | 'conflito-filial-cean'
   | 'ncm-diferente'
   | 'unidade-diferente'
   | 'custo-fora';
@@ -383,6 +391,19 @@ export function fatorDoPar(
   };
 }
 
+/** A entrada mais recente entre os fatores do par fornecedor e produto. */
+function ultimaCompraDoPar(
+  ind: IndiceCadastro,
+  fornecedor: string,
+  produto: string,
+): string | null {
+  let ultima: string | null = null;
+  for (const f of ind.fatores.get(`${fornecedor}\u0001${produto}`) ?? [])
+    if (f.ultimaEntrada && (!ultima || f.ultimaEntrada > ultima))
+      ultima = f.ultimaEntrada;
+  return ultima;
+}
+
 function candidato(
   ind: IndiceCadastro,
   codigo: string,
@@ -406,6 +427,57 @@ function compararCodigo(a: string, b: string): number {
   if (na && nb) return a.length - b.length || (a < b ? -1 : a > b ? 1 : 0);
   if (na !== nb) return na ? -1 : 1;
   return a < b ? -1 : a > b ? 1 : 0;
+}
+
+/** "o produto 10", "os produtos 10 e 12", "os produtos 10, 12 e 15". */
+function produtosEmPalavras(codigos: string[]): string {
+  if (codigos.length === 1) return `o produto ${codigos[0]}`;
+  return `os produtos ${codigos.slice(0, -1).join(', ')} e ${codigos.at(-1)}`;
+}
+
+/**
+ * Vínculo de filial contra o código de barras da nota. Quando a filial
+ * decidiu (b ou c na raiz) por um produto só e o cEAN da nota aponta outro
+ * produto, pelo vínculo do GTIN no emitente (d) ou pelo código de barras do
+ * produto (e), o item fica ambíguo com todos eles. A ordem dos caminhos não
+ * muda e nada vira sugestão única: o pior caso é pedir a escolha de um item
+ * em que a filial estava certa.
+ */
+function conferirFilialComCean(
+  ind: IndiceCadastro,
+  doEmitente: string[],
+  gtin: string,
+  item: ItemNota,
+  sugestao: SugestaoItem,
+): void {
+  if (
+    (sugestao.caminho !== 'vinculo-raiz' &&
+      sugestao.caminho !== 'codigo-raiz') ||
+    sugestao.candidatos.length !== 1
+  )
+    return;
+  const daFilial = sugestao.candidatos[0].codigo;
+  const outros = new Map<string, Caminho>();
+  for (const p of buscarVinculo(ind.vinculoGtin, doEmitente, gtin).keys())
+    outros.set(p, 'cean-vinculo-emitente');
+  for (const p of buscarBarras(ind, item.cEAN).keys())
+    if (!outros.has(p)) outros.set(p, 'cean');
+  outros.delete(daFilial);
+  if (outros.size === 0) return;
+  const codigos = [...outros.keys()].sort(compararCodigo);
+  sugestao.candidatos = [
+    ...sugestao.candidatos,
+    ...codigos.map((c) => {
+      const caminho = outros.get(c)!;
+      const fornecedor =
+        caminho === 'cean-vinculo-emitente' ? (doEmitente[0] ?? null) : null;
+      return { ...candidato(ind, c, fornecedor), caminho };
+    }),
+  ];
+  sugestao.avisos.push({
+    tipo: 'conflito-filial-cean',
+    texto: `O vínculo de outra filial do fornecedor aponta o produto ${daFilial}; o código de barras da nota aponta ${produtosEmPalavras(codigos)}.`,
+  });
 }
 
 /** Sugestão para um item. `emitente`: CNPJ ou CPF; `filiais`: os outros CNPJs da raiz. */
@@ -457,6 +529,7 @@ export function sugerirItem(
       .map((c) => candidato(ind, c, achados.get(c) ?? null));
     break;
   }
+  conferirFilialComCean(ind, doEmitente, gtin, item, sugestao);
   const { caminho, candidatos, avisos } = sugestao;
   if (!caminho) return sugestao;
 
@@ -488,14 +561,19 @@ export function sugerirItem(
   }
   // Código reaproveitado: o vínculo pode ser da mercadoria antiga se o par
   // não teve compra depois do reaproveitamento. Só nos caminhos de vínculo
-  // (o código de barras é do produto como está hoje).
+  // (o código de barras é do produto como está hoje). A compra que conta é a
+  // do dono do vínculo, e não a do fator escolhido: com o vínculo de uma
+  // filial, o fator pode ser do emitente e não diz nada sobre esse vínculo.
   if (produto.reaproveitadoEm && escolhido.fornecedor !== null) {
-    const compra = fator?.ultimaEntrada ?? null;
+    const dono = escolhido.fornecedor;
+    const compra = ultimaCompraDoPar(ind, dono, escolhido.codigo);
     if (!compra || compra < produto.reaproveitadoEm) {
       confianca = REBAIXA[confianca];
+      const quem =
+        dono === emitente ? 'deste fornecedor' : 'da filial do vínculo';
       avisos.push({
         tipo: 'reaproveitado',
-        texto: `Código reaproveitado em ${dataBR(produto.reaproveitadoEm)} e ${compra ? `a última compra deste fornecedor é de ${dataBR(compra)}` : 'sem compra deste fornecedor registrada'}: o vínculo pode ser da mercadoria antiga.`,
+        texto: `Código reaproveitado em ${dataBR(produto.reaproveitadoEm)} e ${compra ? `a última compra ${quem} é de ${dataBR(compra)}` : `sem compra ${quem} registrada`}: o vínculo pode ser da mercadoria antiga.`,
       });
     }
   }
@@ -565,6 +643,18 @@ export function vinculosDoCodigo(
   return [
     ...(ind.vinculoExato.get(emitente)?.get(chaveExata(cProd)) ?? []),
   ].sort(compararCodigo);
+}
+
+/**
+ * Produtos do cadastro cujo código de barras é este cEAN, comparado sem
+ * zeros à esquerda, como no caminho (e). Usado no XML de importação: o cEAN
+ * da nota sai quando leva a outro produto.
+ */
+export function produtosDoCodigoBarras(
+  ind: IndiceCadastro,
+  cEAN: string,
+): string[] {
+  return [...buscarBarras(ind, cEAN).keys()].sort(compararCodigo);
 }
 
 /** CNPJs da mesma raiz do emitente, sem ele. */

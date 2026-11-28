@@ -1189,7 +1189,9 @@ bateu.
   barras).
 - **Amarelo, duas barras** (média) ou **uma barra** (baixa): conferir a
   sugestão. Um vínculo de filial, um código parecido, um produto inativo ou
-  um código reaproveitado; e também a sugestão que seria alta mas tem NCM
+  um código reaproveitado (o aviso aparece quando quem tem o vínculo, o
+  fornecedor ou a filial, não comprou o produto depois do reaproveitamento);
+  e também a sugestão que seria alta mas tem NCM
   diferente do cadastro, unidade do fator diferente da nota ou custo fora
   do padrão.
 - **Vermelho, círculo sem barras**: escolher o produto. O app não achou o
@@ -1205,7 +1207,11 @@ decisão lembrada levam o check verde, sem barras.
 - o item da nota (código, descrição, código de barras e unidade);
 - **Sugestões do app**: os produtos que o app achou, cada um com o motivo
   (quando acha mais de um pelo mesmo caminho, ele não escolhe e lista
-  todos);
+  todos). Também não escolhe quando o vínculo de outra filial do fornecedor
+  aponta um produto e o código de barras da nota aponta outro: os dois
+  aparecem, cada um com o seu motivo, e o aviso embaixo diz o conflito, por
+  exemplo "O vínculo de outra filial do fornecedor aponta o produto 1001; o
+  código de barras da nota aponta o produto 1002.";
 - **Buscar no cadastro**, por código, descrição ou código de barras;
 - **Nenhum (vincular no sistema de gestão)**, para o item que ainda não tem
   produto na loja;
@@ -1259,11 +1265,15 @@ da pessoa, decisão lembrada ou sugestão de confiança alta):
 - **Código de barras**: `cEAN` e `cEANTrib` passam a ser o código de barras
   do produto no cadastro, do jeito que está lá (inclusive código interno e
   zeros à esquerda). Produto sem código de barras no cadastro: o item fica
-  como veio.
+  como veio, a não ser que o código de barras da nota seja o de **outro**
+  produto do cadastro; aí `cEAN` e `cEANTrib` viram `SEM GTIN`, para o
+  sistema de gestão não ir para esse outro produto (o item chega sem vínculo
+  e você vincula lá).
 - **Código do produto** (`cProd`): fica o original. Só quando o cadastro tem,
   para esse fornecedor, um vínculo desse código com **outro** produto, ele
   vira `PSR-` mais o código original (até 60 caracteres), para o sistema de
-  gestão não seguir o vínculo antigo.
+  gestão não seguir o vínculo antigo. Vale também para o produto sem código
+  de barras.
 - **Unidade**: com fator conhecido para a unidade da nota (sugerido pelo
   cadastro ou editado no quadro de escolha), a quantidade é levada à unidade
   de venda: `qCom` vezes o fator, `uCom` com a unidade de venda e `vUnCom`
@@ -1276,7 +1286,9 @@ da pessoa, decisão lembrada ou sugestão de confiança alta):
 Todo o resto fica igual: emitente, destinatário, valores dos itens,
 impostos, totais, transporte, cobrança, pagamento, informações adicionais e
 o protocolo. A assinatura digital (`Signature`) sai, porque a cópia não é o
-documento autorizado. No topo vai uma marca do app (uma instrução de
+documento autorizado. A cópia é gravada em UTF-8: se a nota declara outra
+codificação (ISO-8859-1, windows-1252, UTF-16), a declaração da cópia passa
+a dizer UTF-8, para os acentos chegarem certos. No topo vai uma marca do app (uma instrução de
 processamento `<?ps-reader copia="importacao" ...?>`), fora de qualquer
 campo fiscal.
 

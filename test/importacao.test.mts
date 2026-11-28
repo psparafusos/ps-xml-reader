@@ -11,12 +11,14 @@ import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
 import {
   prepararCadastro,
+  produtosDoCodigoBarras,
   vinculosDoCodigo,
 } from '../src/cadastro/casamento.ts';
 import type { EscolhaCodigoCasa } from '../src/cadastro/codigoCasa.ts';
 import { validarTextoCadastro } from '../src/cadastro/formato.ts';
 import {
   cProdComPrefixo,
+  declaracaoUtf8,
   ehCopiaImportacao,
   montarImportacao,
   planejarImportacao,
@@ -24,6 +26,7 @@ import {
   type ItemParaImportacao,
 } from '../src/nfe/importacao.ts';
 import { lerArquivo } from '../src/nfe/parser.ts';
+import { decodificarXml } from '../src/xml/decodificar.ts';
 import { ligarDomMinimo } from './apoioDom.mts';
 
 ligarDomMinimo();
@@ -62,7 +65,7 @@ function escolha(
 
 /** O mesmo que o processo principal devolve (cadastroGestao.dadosImportacao). */
 function dadosDe(
-  itens: readonly ItemParaImportacao[],
+  itens: readonly (ItemParaImportacao & { cEAN?: string })[],
   escolhas: ReadonlyMap<string, EscolhaCodigoCasa>,
   emitente = EMITENTE,
 ): Map<string, DadosCadastroItem> {
@@ -76,6 +79,9 @@ function dadosDe(
       codigoBarras: p?.codigoBarras ?? null,
       unidade: p?.unidade ?? '',
       vinculosCProd: vinculosDoCodigo(indice, emitente, i.cProd),
+      ceanDeOutroProduto: produtosDoCodigoBarras(indice, i.cEAN ?? '').some(
+        (p) => p !== e.codigo,
+      ),
     });
   }
   return r;
@@ -352,5 +358,183 @@ describe('XML de importação: o texto da cópia', () => {
     assert.equal(lidaCopia.copiaImportacao, true);
     assert.equal(lidaCopia.copiaEditada, false);
     assert.equal(lerArquivo(ORIGINAL).copiaImportacao, false);
+  });
+});
+
+/** O texto da nota com o cEAN (e o cEANTrib) de um item trocado. */
+function comCean(texto: string, nItem: string, cEAN: string): string {
+  return texto.replace(
+    new RegExp(`(<det nItem="${nItem}">\\s*<prod>[\\s\\S]*?</prod>)`),
+    (prod) =>
+      prod
+        .replace(/<cEAN>[^<]*<\/cEAN>/, `<cEAN>${cEAN}</cEAN>`)
+        .replace(/<cEANTrib>[^<]*<\/cEANTrib>/, `<cEANTrib>${cEAN}</cEANTrib>`),
+  );
+}
+
+describe('XML de importação: produto escolhido sem código de barras', () => {
+  /** Plano e cópia de uma nota com um item só escolhido. */
+  function gerar(texto: string, nItem: string, codigo: string) {
+    const itens = lerArquivo(texto).nota.itens;
+    const esc = new Map([[nItem, escolha(codigo, 'pessoa')]]);
+    const p = planejarImportacao(itens, esc, dadosDe(itens, esc));
+    const copia = montarImportacao(texto, p, AGORA);
+    return { item: p.itens.find((i) => i.nItem === nItem)!, copia, plano: p };
+  }
+
+  it('já vinculava certo pelo vínculo gravado: o item fica como veio', () => {
+    // AR-14 está vinculado ao 2003 no emitente, que é o escolhido.
+    const { item, copia } = gerar(ORIGINAL, '4', '2003');
+    assert.equal(item.situacao, 'sem-codigo-barras');
+    assert.equal(item.troca, null);
+    assert.equal(prodDe(copia, '4'), prodDe(ORIGINAL, '4'));
+  });
+
+  it('já vinculava certo e o cEAN não é de nenhum produto do cadastro: fica como veio', () => {
+    const texto = comCean(ORIGINAL, '4', '7890000099990');
+    const { item, copia } = gerar(texto, '4', '2003');
+    assert.equal(item.troca, null);
+    assert.equal(prodDe(copia, '4'), prodDe(texto, '4'));
+  });
+
+  it('cEAN da nota é o código de barras de outro produto: cEAN e cEANTrib SEM GTIN', () => {
+    const texto = comCean(ORIGINAL, '4', '7890000020016');
+    const { item, copia, plano: p } = gerar(texto, '4', '2003');
+    assert.equal(item.situacao, 'sem-codigo-barras');
+    assert.deepEqual(item.troca, {
+      cEAN: 'SEM GTIN',
+      cProd: 'AR-14',
+      cProdTrocado: false,
+      conversao: null,
+    });
+    assert.match(item.detalhe, /não tem código de barras no cadastro/);
+    assert.match(item.detalhe, /código de barras SEM GTIN/);
+    const prod = prodDe(copia, '4');
+    assert.equal(valor(prod, 'cProd'), 'AR-14');
+    assert.equal(valor(prod, 'cEAN'), 'SEM GTIN');
+    assert.equal(valor(prod, 'cEANTrib'), 'SEM GTIN');
+    assert.equal(valor(prod, 'qCom'), '200.0000');
+    assert.equal(valor(prod, 'uCom'), 'UN');
+    // Continua contando entre os sem código de barras.
+    assert.equal(p.porMotivo['sem-codigo-barras'], 1);
+    assert.equal(p.vinculados, 0);
+  });
+
+  it('GTIN-14 com zero na frente também é o código de barras de outro produto', () => {
+    const texto = comCean(ORIGINAL, '4', '07890000020016');
+    assert.equal(gerar(texto, '4', '2003').item.troca?.cEAN, 'SEM GTIN');
+  });
+
+  it('vínculo do cProd para outro produto: PSR- no cProd e o cEAN como veio', () => {
+    // FT-1 está vinculado ao 2099 no emitente; a pessoa escolheu o 2003.
+    const texto = comCean(ORIGINAL, '2', '7890000099990');
+    const { item, copia } = gerar(texto, '2', '2003');
+    assert.deepEqual(item.troca, {
+      cEAN: null,
+      cProd: 'PSR-FT-1',
+      cProdTrocado: true,
+      conversao: null,
+    });
+    assert.match(item.detalhe, /vinculado a outro produto neste fornecedor/);
+    const prod = prodDe(copia, '2');
+    assert.equal(valor(prod, 'cProd'), 'PSR-FT-1');
+    assert.equal(valor(prod, 'cEAN'), '7890000099990');
+    assert.equal(valor(prod, 'cEANTrib'), '7890000099990');
+  });
+
+  it('as duas coisas: PSR- no cProd e SEM GTIN', () => {
+    const texto = comCean(ORIGINAL, '2', '7890000020061');
+    const { copia } = gerar(texto, '2', '2003');
+    const prod = prodDe(copia, '2');
+    assert.equal(valor(prod, 'cProd'), 'PSR-FT-1');
+    assert.equal(valor(prod, 'cEAN'), 'SEM GTIN');
+    assert.equal(valor(prod, 'cEANTrib'), 'SEM GTIN');
+  });
+
+  it('produto com código de barras no cadastro: a regra de sempre, sem SEM GTIN', () => {
+    const texto = comCean(ORIGINAL, '1', '7890000020061');
+    const { item } = gerar(texto, '1', '2001');
+    assert.equal(item.situacao, 'vinculado');
+    assert.equal(item.troca?.cEAN, '7890000020016');
+  });
+});
+
+describe('XML de importação: a declaração de codificação', () => {
+  const corpo = ORIGINAL.replace(/^<\?xml[^?]*\?>\r?\n/, '')
+    // Um acento na descrição de um item que fica como veio.
+    .replace('ITEM SEM CADASTRO', 'CABEÇA SEXTAVADA AÇO');
+  /** A cópia gravada em UTF-8 (como o processo principal grava) e relida. */
+  function copiaRelida(bytes: Buffer) {
+    const d = decodificarXml(new Uint8Array(bytes));
+    assert.ok('texto' in d);
+    const copia = montarImportacao(d.texto, plano, AGORA);
+    const relida = decodificarXml(new Uint8Array(Buffer.from(copia, 'utf8')));
+    assert.ok('texto' in relida);
+    return { copia, relida };
+  }
+  const casos: [string, Buffer][] = [
+    [
+      'ISO-8859-1',
+      Buffer.from(
+        `<?xml version="1.0" encoding="ISO-8859-1"?>\n${corpo}`,
+        'latin1',
+      ),
+    ],
+    [
+      'windows-1252',
+      Buffer.from(
+        `<?xml version="1.0" encoding='windows-1252'?>\n${corpo}`,
+        'latin1',
+      ),
+    ],
+    [
+      'UTF-16 com BOM',
+      Buffer.concat([
+        Buffer.from([0xff, 0xfe]),
+        Buffer.from(
+          `<?xml version="1.0" encoding="UTF-16"?>\n${corpo}`,
+          'utf16le',
+        ),
+      ]),
+    ],
+  ];
+  for (const [nome, bytes] of casos)
+    it(`${nome} com acento: a cópia declara UTF-8 e os acentos voltam certos`, () => {
+      const { copia, relida } = copiaRelida(bytes);
+      assert.match(copia, /^<\?xml version="1\.0" encoding=["']UTF-8["']\?>\n/);
+      assert.equal(relida.aviso ?? null, null);
+      assert.ok(relida.texto.includes('<xProd>CABEÇA SEXTAVADA AÇO</xProd>'));
+      assert.ok(ehCopiaImportacao(copia));
+    });
+
+  it('UTF-8: a declaração fica como estava', () => {
+    const { copia, relida } = copiaRelida(
+      Buffer.from(`<?xml version="1.0" encoding="utf-8"?>\n${corpo}`, 'utf8'),
+    );
+    assert.ok(copia.startsWith('<?xml version="1.0" encoding="utf-8"?>\n'));
+    assert.ok(relida.texto.includes('CABEÇA SEXTAVADA AÇO'));
+  });
+
+  it('nota sem declaração: o app acrescenta a de UTF-8, como antes', () => {
+    const { copia, relida } = copiaRelida(Buffer.from(corpo, 'utf8'));
+    assert.ok(copia.startsWith('<?xml version="1.0" encoding="UTF-8"?>\n'));
+    assert.ok(relida.texto.includes('CABEÇA SEXTAVADA AÇO'));
+  });
+
+  it('declaração sem encoding, ou com outro atributo depois: só o encoding muda', () => {
+    assert.equal(
+      declaracaoUtf8('<?xml version="1.0"?><a/>'),
+      '<?xml version="1.0"?><a/>',
+    );
+    assert.equal(
+      declaracaoUtf8(
+        '<?xml version="1.0" encoding = "iso-8859-1" standalone="yes"?><a/>',
+      ),
+      '<?xml version="1.0" encoding = "UTF-8" standalone="yes"?><a/>',
+    );
+    assert.equal(
+      declaracaoUtf8('<a encoding="latin1"/>'),
+      '<a encoding="latin1"/>',
+    );
   });
 });
