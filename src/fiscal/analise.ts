@@ -26,11 +26,11 @@
 //   segmento: "confirmar", dizendo qual segmento o CEST da nota indica.
 // - O NCM da planilha vale pelo prefixo (4 dígitos podem bastar).
 // - A coluna de MVA é a alíquota de ICMS que veio na nota. Fornecedor do
-//   Simples Nacional (CSOSN): a MVA das operações internas, pelo Convênio
-//   ICMS 142/18, cláusula décima primeira, § 1º ("Nas hipóteses em que o
-//   contribuinte remetente seja optante pelo Simples Nacional, será aplicada
-//   a MVA prevista para as operações internas").
-//   https://www.confaz.fazenda.gov.br/legislacao/convenios/2018/CV142_18
+//   Simples Nacional (CSOSN): a coluna da alíquota interestadual esperada
+//   (fiscal/aliquotaInterestadual.ts: 7 ou 12% pelos estados, 4% se
+//   importado), a mesma dos outros fornecedores. Regra da contabilidade da
+//   loja (28/11/2026), que vale até ela responder; o item pede para
+//   confirmar com a contabilidade.
 // - Planilha que só traz a MVA original (sem as colunas de 4, 7 e 12%): o
 //   app não calcula a MVA ajustada da operação interestadual, porque o
 //   Convênio ICMS 142/18 não traz a fórmula. Mostra a original e pede para
@@ -240,15 +240,15 @@ export interface AnaliseItem {
   origem: { codigo: string; tipo: TipoOrigem | null };
   /**
    * Coluna de MVA = alíquota de ICMS da nota, quando é 4, 7 ou 12. No
-   * fornecedor do Simples Nacional (CSOSN), a da operação interna
-   * (colunaMvaOrigem "simples").
+   * fornecedor do Simples Nacional (CSOSN), a da alíquota interestadual
+   * esperada (colunaMvaOrigem "simples").
    */
   colunaMva: AliquotaMva | null;
   /** De onde veio a coluna de MVA; ausente nas análises de antes deste campo. */
   colunaMvaOrigem?: 'nota' | 'simples' | null;
   /**
-   * Texto da origem da coluna quando ela não veio da nota: "coluna de 12%,
-   * pela origem e pelo estado do fornecedor". null: veio da nota (ou não há).
+   * Texto da origem da coluna quando ela não veio da nota (MOTIVO_MVA_SIMPLES).
+   * null: veio da nota (ou não há).
    */
   textoColunaMva?: string | null;
   /** Alíquota interestadual esperada (origem e estados); null: não dá para saber. */
@@ -340,9 +340,9 @@ const CST_ST_RETIDO = new Set(['10', '30', '70', '201', '202', '203']);
 const RE_RESTRICAO =
   /\b(exceto|exclusivamente|somente|apenas|destinad[oa]s?|pr[óo]prios? para|para uso|de uso|utilizad[oa]s?|do tipo|para ve[íi]culos|automotiv|em embalage|acondicionad|de capacidade|com capacidade|inferior|superior|n[ãa]o superior|at[ée] \d)/i;
 
-/** Simples Nacional: a MVA das operações internas (o porquê, com a fonte). */
+/** Simples Nacional: a coluna da alíquota interestadual, a confirmar. */
 export const MOTIVO_MVA_SIMPLES =
-  'fornecedor do Simples Nacional: MVA das operações internas (Convênio ICMS 142/18, cláusula décima primeira, § 1º)';
+  'Fornecedor do Simples Nacional: coluna da alíquota interestadual. Confirme com a sua contabilidade.';
 
 /** A planilha só traz a MVA original e a operação é interestadual. */
 export const MOTIVO_SO_MVA_ORIGINAL =
@@ -375,17 +375,17 @@ export function analisarItem(
     item.orig,
   );
   const avisoAliquota = avisoAliquotaIcms(item, aliquotaEsperada);
-  // Simples Nacional (o item tem CSOSN): vale a MVA das operações internas
-  // (Convênio ICMS 142/18, cláusula décima primeira, § 1º), também para
-  // comparar com a MVA que o fornecedor reteve.
-  const simples = !!item.CSOSN?.trim();
-  const colunaEsperada: AliquotaMva | null = simples
-    ? 'interna'
-    : aliquotaEsperada?.operacao === 'interestadual'
+  const colunaEsperada: AliquotaMva | null =
+    aliquotaEsperada?.operacao === 'interestadual'
       ? (String(aliquotaEsperada.aliquota) as AliquotaMva)
       : null;
+  // Simples Nacional (o item tem CSOSN): a coluna da alíquota interestadual
+  // esperada, pela origem e pelos estados, como nos outros fornecedores
+  // (regra da contabilidade da loja). Na operação interna ou com a alíquota
+  // esperada desconhecida, vale a regra de todos: a alíquota da nota.
+  const simples = !!item.CSOSN?.trim() && colunaEsperada !== null;
   const daNota = colunaDaAliquota(aliquota);
-  const colunaMva: AliquotaMva | null = simples ? 'interna' : daNota;
+  const colunaMva: AliquotaMva | null = simples ? colunaEsperada : daNota;
   const colunaMvaOrigem: AnaliseItem['colunaMvaOrigem'] = simples
     ? 'simples'
     : daNota

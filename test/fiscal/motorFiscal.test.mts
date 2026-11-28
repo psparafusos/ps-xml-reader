@@ -348,11 +348,11 @@ describe('aviso de alíquota de ICMS na Conferência', () => {
   });
 });
 
-// ---------- 2. Simples Nacional: a MVA das operações internas ----------
-// Convênio ICMS 142/18, cláusula décima primeira, § 1º: remetente do Simples
-// Nacional, MVA prevista para as operações internas (a coluna da interna).
+// ---------- 2. Simples Nacional: coluna da alíquota interestadual ----------
+// Regra da contabilidade da loja (28/11/2026): a mesma coluna dos outros
+// fornecedores, a da alíquota interestadual esperada, a confirmar.
 
-describe('fornecedor do Simples Nacional com ST: MVA das operações internas', () => {
+describe('fornecedor do Simples Nacional com ST: coluna da alíquota interestadual', () => {
   const tintaSimples: ItemXml = {
     ncm: '32081010',
     xProd: 'TINTA ESMALTE INVENTADA 3,6L',
@@ -360,27 +360,34 @@ describe('fornecedor do Simples Nacional com ST: MVA das operações internas', 
     icms: csosn101('0'),
   };
 
-  for (const [uf, orig] of [
-    ['PE', '0'],
-    ['SC', '0'],
-    ['SP', '1'],
-    ['SE', '0'],
-  ]) {
-    it(`${uf}, origem ${orig}: MVA da operação interna (35%)`, () => {
+  const casos: [string, string, string, number][] = [
+    ['PE', '0', '12', 0.48],
+    ['SC', '0', '7', 0.55],
+    ['SP', '1', '4', 0.6],
+  ];
+  for (const [uf, orig, coluna, mva] of casos) {
+    it(`${uf}, origem ${orig}: coluna de ${coluna}%`, () => {
       const { a } = analisar(uf, { ...tintaSimples, icms: csosn101(orig) });
       assert.equal(a.stEmpresa, 'sim');
-      assert.equal(a.colunaMva, 'interna');
+      assert.equal(a.colunaMva, coluna);
       assert.equal(a.colunaMvaOrigem, 'simples');
-      assert.match(
-        a.textoColunaMva ?? '',
-        /Simples Nacional: MVA das operações internas \(Convênio ICMS 142\/18, cláusula décima primeira, § 1º\)/,
+      assert.equal(
+        a.textoColunaMva,
+        'Fornecedor do Simples Nacional: coluna da alíquota interestadual. Confirme com a sua contabilidade.',
       );
-      assert.equal(a.mva, 0.35);
+      assert.equal(a.mva, mva);
       const p = previaComMvaRetida(a, uf, AUTOMATICO, false, undefined);
-      assert.equal(p.mva, 0.35);
+      assert.equal(p.mva, mva);
       assert.equal(p.colunaMvaTexto, a.textoColunaMva);
     });
   }
+
+  it('fornecedor de SE no Simples: não há alíquota interestadual, continua a confirmar', () => {
+    const { a } = analisar('SE', tintaSimples);
+    assert.equal(a.colunaMva, null);
+    assert.equal(a.textoColunaMva, null);
+    assert.equal(a.stEmpresa, 'confirmar');
+  });
 
   it('nota com pICMS: a coluna continua sendo a da nota', () => {
     const { a } = analisar('SC', {
@@ -440,7 +447,7 @@ describe('MVA retida (pMVAST) contra a planilha na coluna esperada', () => {
     ]);
   });
 
-  it('Simples Nacional com ST retida (CSOSN 201): compara com a MVA da operação interna', () => {
+  it('Simples Nacional com ST retida (CSOSN 201): compara na coluna esperada', () => {
     const { a, item } = analisar('PE', {
       ncm: '32081010',
       xProd: 'TINTA INVENTADA',
@@ -448,7 +455,7 @@ describe('MVA retida (pMVAST) contra a planilha na coluna esperada', () => {
       icms: csosn201('0', '40.0000'),
     });
     const p = previaComMvaRetida(a, 'PE', AUTOMATICO, false, item.pMVAST);
-    assert.match(p.avisos[0]?.texto ?? '', /\(40% contra 35%\)/);
+    assert.match(p.avisos[0]?.texto ?? '', /\(40% contra 48%\)/);
   });
 
   it('Autopeças: compara com a MVA-ST 1', () => {

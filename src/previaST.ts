@@ -138,8 +138,8 @@ export interface LinhaPrevia extends ItemResolvido {
    */
   avisos: AvisoItem[];
   /**
-   * De onde veio a coluna de MVA quando não foi da nota (Simples Nacional):
-   * "coluna de 12%, pela origem e pelo estado do fornecedor". null: da nota.
+   * De onde veio a coluna de MVA quando não foi da nota (Simples Nacional:
+   * MOTIVO_MVA_SIMPLES, a coluna da alíquota interestadual). null: da nota.
    */
   colunaMvaTexto: string | null;
 }

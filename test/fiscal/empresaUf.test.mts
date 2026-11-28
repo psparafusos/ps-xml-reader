@@ -7,6 +7,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
+  MOTIVO_MVA_SIMPLES,
   MOTIVO_SO_MVA_ORIGINAL,
   analisarItem,
   type ItemFiscal,
@@ -545,9 +546,9 @@ describe('empresa: planilha sem coluna de NCM (busca pelo CEST da nota)', () => 
   });
 });
 
-// ---------- MVA original e Simples Nacional ----------
+// ---------- MVA original ----------
 
-describe('empresa: MVA original (o app não calcula a ajustada) e Simples Nacional', () => {
+describe('empresa: MVA original (o app não calcula a ajustada)', () => {
   it('só a MVA original, operação interestadual: mostra a original e pede para confirmar', () => {
     const a = analisarItem(tinta({ pICMS: '12' }), 'SE', { st: stSP }, 'SP');
     assert.equal(a.mva, null);
@@ -578,19 +579,106 @@ describe('empresa: MVA original (o app não calcula a ajustada) e Simples Nacion
     assert.equal(a.mva, null);
     assert.ok(a.pendencias.some((p) => p.endsWith(MOTIVO_SO_MVA_ORIGINAL)));
   });
+});
 
-  it('fornecedor do Simples Nacional: a MVA das operações internas (a original), sem confirmar', () => {
-    const a = analisarItem(
-      tinta({ CST: undefined, CSOSN: '201', pICMS: undefined }),
-      'SE',
-      { st: stSP },
-      'SP',
-    );
-    assert.equal(a.colunaMva, 'interna');
+// ---------- Simples Nacional ----------
+
+/** A planilha de MVA por alíquota, declarada por SP (para a empresa de SP). */
+const stSPPorAliquota = lerTabelaST(
+  planilhaSE.map((aba) => ({
+    ...aba,
+    linhas: aba.linhas.map((l) =>
+      l.map((c) =>
+        c === 'Unidade Federada Destinatária / Declarante: SE'
+          ? 'Unidade Federada Destinatária / Declarante: SP'
+          : c,
+      ),
+    ),
+  })),
+);
+
+/** Item de tinta de fornecedor do Simples (CSOSN 201, sem ICMS destacado). */
+const tintaSimples = (p: Partial<ItemFiscal> = {}) =>
+  tinta({ CST: undefined, CSOSN: '201', pICMS: undefined, ...p });
+
+describe('empresa: fornecedor do Simples Nacional usa a coluna da alíquota interestadual', () => {
+  const confere = (
+    a: ReturnType<typeof analisarItem>,
+    uf: string,
+    coluna: string,
+    mva: number,
+    mvaTexto: string,
+  ) => {
+    assert.equal(a.colunaMva, coluna);
     assert.equal(a.colunaMvaOrigem, 'simples');
-    assert.equal(a.mva, 0.4);
-    assert.match(a.textoColunaMva ?? '', /cláusula décima primeira, § 1º/);
-    assert.equal(previaItem(a, 'SE', revenda).mvaTexto, '40%');
+    assert.equal(a.textoColunaMva, MOTIVO_MVA_SIMPLES);
+    assert.ok(a.motivos.includes(MOTIVO_MVA_SIMPLES), a.motivos.join(' | '));
+    assert.equal(a.mva, mva);
+    assert.equal(a.candidatos[0].mvasEsperada?.[0].valor, mva);
+    const p = previaItem(a, uf, revenda);
+    assert.equal(p.mvaTexto, mvaTexto);
+    assert.equal(p.colunaMvaTexto, MOTIVO_MVA_SIMPLES);
+  };
+
+  it('o texto do item, sem citar o convênio', () => {
+    assert.equal(
+      MOTIVO_MVA_SIMPLES,
+      'Fornecedor do Simples Nacional: coluna da alíquota interestadual. Confirme com a sua contabilidade.',
+    );
+    assert.doesNotMatch(MOTIVO_MVA_SIMPLES, /Convênio|cláusula/);
+  });
+
+  it('empresa de SE: de SP 7%, de PE 12%, importado 4%', () => {
+    confere(
+      analisarItem(tintaSimples(), 'SP', { st }, 'SE'),
+      'SP',
+      '7',
+      0.55,
+      '55%',
+    );
+    confere(
+      analisarItem(tintaSimples(), 'PE', { st }, 'SE'),
+      'PE',
+      '12',
+      0.48,
+      '48%',
+    );
+    confere(
+      analisarItem(tintaSimples({ orig: '1' }), 'SP', { st }, 'SE'),
+      'SP',
+      '4',
+      0.6,
+      '60%',
+    );
+  });
+
+  it('empresa de SP: de PE 12%, importado 4%; de SP é operação interna', () => {
+    const base = { st: stSPPorAliquota };
+    confere(
+      analisarItem(tintaSimples(), 'PE', base, 'SP'),
+      'PE',
+      '12',
+      0.48,
+      '48%',
+    );
+    confere(
+      analisarItem(tintaSimples({ orig: '1' }), 'PE', base, 'SP'),
+      'PE',
+      '4',
+      0.6,
+      '60%',
+    );
+    // SP para SP não tem alíquota interestadual: vale a regra de todos (a
+    // alíquota da nota), sem o texto do Simples.
+    const interna = analisarItem(tintaSimples(), 'SP', base, 'SP');
+    assert.equal(interna.colunaMvaOrigem, null);
+    assert.equal(interna.textoColunaMva, null);
+  });
+
+  it('o ICMS que o fornecedor do Simples destacou não muda a coluna', () => {
+    const a = analisarItem(tintaSimples({ pICMS: '12' }), 'SP', { st }, 'SE');
+    assert.equal(a.colunaMva, '7');
+    assert.equal(a.mva, 0.55);
   });
 });
 
