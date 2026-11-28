@@ -1,6 +1,7 @@
 // "Gerar XML de importação" na tela: o motivo da opção apagada no menu do
 // Salvar e o resumo antes de gravar (quantos itens vão vinculados, quantos
-// convertidos de unidade, quantos ficam como vieram e por quê, com a lista).
+// convertidos de unidade, quantos só com o código ajustado, quantos ficam
+// como vieram e por quê, com a lista).
 // A lógica da cópia é de src/nfe/importacao.ts.
 
 import type { EstadoCodigoCasa } from './cadastro/codigoCasa';
@@ -38,8 +39,14 @@ export function linhasResumo(p: PlanoImportacao): string[] {
   const l = [
     `${plural(p.vinculados, 'item vai vinculado', 'itens vão vinculados')} ao produto da casa`,
     `${plural(p.convertidos, 'item convertido', 'itens convertidos')} para a unidade de venda`,
-    `${plural(p.comoVieram, 'item fica como veio', 'itens ficam como vieram')}`,
   ];
+  if (p.codigoAjustado > 0)
+    l.push(
+      `${plural(p.codigoAjustado, 'item com código ajustado', 'itens com código ajustado')} para o sistema de gestão (mesmo produto e quantidade)`,
+    );
+  l.push(
+    plural(p.comoVieram, 'item fica como veio', 'itens ficam como vieram'),
+  );
   const motivos: [keyof PlanoImportacao['porMotivo'], string][] = [
     ['sem-produto', 'sem produto da casa definido'],
     ['sem-codigo-barras', 'produto sem código de barras no cadastro'],

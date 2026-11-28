@@ -639,7 +639,23 @@ async function casosCodigoCasa(ctx) {
   await caso('Código da casa: Gerar XML de importação pela tela', async () => {
     const FIX_IMP = path.join(__dirname, '..', 'fixtures', 'importacao');
     const notaImp = path.join(notas, 'imp-nfe-importacao.xml');
-    fs.copyFileSync(path.join(FIX_IMP, 'nfe-importacao.xml'), notaImp);
+    // O item 4 (produto sem código de barras no cadastro) vem com o código
+    // de barras de outro produto: na cópia, só o código muda (SEM GTIN).
+    const ar14 = '<cProd>AR-14</cProd><cEAN>SEM GTIN</cEAN>';
+    const textoImp = fs.readFileSync(
+      path.join(FIX_IMP, 'nfe-importacao.xml'),
+      'utf8',
+    );
+    if (!textoImp.includes(ar14)) throw new Error('item 4 da nota mudou');
+    fs.writeFileSync(
+      notaImp,
+      textoImp
+        .replace(ar14, '<cProd>AR-14</cProd><cEAN>7890000020016</cEAN>')
+        .replace(
+          '<cEANTrib>SEM GTIN</cEANTrib><uTrib>UN</uTrib><qTrib>200.0000</qTrib>',
+          '<cEANTrib>7890000020016</cEANTrib><uTrib>UN</uTrib><qTrib>200.0000</qTrib>',
+        ),
+    );
     const bytesAntes = fs.readFileSync(notaImp);
     // A pasta que a janela usa (a de destino, ou a da sessão se um .psxml
     // foi aberto por duplo clique nela).
@@ -730,7 +746,9 @@ async function casosCodigoCasa(ctx) {
     confere(
       resumo.contagem[0].startsWith('2 itens vão vinculados') &&
         resumo.contagem[1].startsWith('1 item convertido') &&
-        resumo.contagem[2].startsWith('5 itens ficam como vieram'),
+        resumo.contagem[2] ===
+          '1 item com código ajustado para o sistema de gestão (mesmo produto e quantidade)' &&
+        resumo.contagem[3].startsWith('4 itens ficam como vieram'),
       `contagem: ${resumo.contagem.join(' | ')}`,
     );
     confere(resumo.foco === 'Gerar', `foco no resumo: ${resumo.foco}`);
@@ -759,6 +777,7 @@ async function casosCodigoCasa(ctx) {
       texto.includes('<?ps-reader copia="importacao"') &&
         !texto.includes('Signature') &&
         texto.includes('<cEAN>7890000020016</cEAN>') &&
+        texto.includes(ar14) &&
         texto.includes('<qCom>36.0000</qCom>') &&
         texto.includes('<vNF>215.00</vNF>'),
       'conteúdo da cópia',

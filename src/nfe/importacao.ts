@@ -134,7 +134,14 @@ export interface PlanoImportacao {
   itens: PlanoItem[];
   vinculados: number;
   convertidos: number;
+  /**
+   * Produto sem código de barras em que só o código muda (cEAN "SEM GTIN" ou
+   * cProd "PSR-"): mesmo produto, quantidade e preço. Não entram em
+   * comoVieram nem em porMotivo.
+   */
+  codigoAjustado: number;
   comoVieram: number;
+  /** Os que ficam como vieram, por motivo. */
   porMotivo: Record<'sem-produto' | 'sem-codigo-barras' | 'sem-fator', number>;
 }
 
@@ -247,9 +254,12 @@ export function planejarImportacao(
   });
   const conta = (s: SituacaoImportacao) =>
     plano.filter((p) => p.situacao === s).length;
+  const codigoAjustado = plano.filter(
+    (p) => p.situacao === 'sem-codigo-barras' && p.troca !== null,
+  ).length;
   const porMotivo = {
     'sem-produto': conta('sem-produto'),
-    'sem-codigo-barras': conta('sem-codigo-barras'),
+    'sem-codigo-barras': conta('sem-codigo-barras') - codigoAjustado,
     'sem-fator': conta('sem-fator'),
   };
   const convertidos = conta('convertido');
@@ -257,6 +267,7 @@ export function planejarImportacao(
     itens: plano,
     vinculados: conta('vinculado') + convertidos,
     convertidos,
+    codigoAjustado,
     comoVieram:
       porMotivo['sem-produto'] +
       porMotivo['sem-codigo-barras'] +

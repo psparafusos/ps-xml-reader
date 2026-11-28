@@ -25,6 +25,7 @@ import {
   type DadosCadastroItem,
   type ItemParaImportacao,
 } from '../src/nfe/importacao.ts';
+import { linhasResumo } from '../src/importacaoTela.ts';
 import { lerArquivo } from '../src/nfe/parser.ts';
 import { decodificarXml } from '../src/xml/decodificar.ts';
 import { ligarDomMinimo } from './apoioDom.mts';
@@ -126,6 +127,7 @@ describe('XML de importação: plano item a item', () => {
     assert.equal(plano.vinculados, 4);
     assert.equal(plano.convertidos, 1);
     assert.equal(plano.comoVieram, 3);
+    assert.equal(plano.codigoAjustado, 0);
     assert.deepEqual(plano.porMotivo, {
       'sem-produto': 1,
       'sem-codigo-barras': 1,
@@ -415,9 +417,38 @@ describe('XML de importação: produto escolhido sem código de barras', () => {
     assert.equal(valor(prod, 'cEANTrib'), 'SEM GTIN');
     assert.equal(valor(prod, 'qCom'), '200.0000');
     assert.equal(valor(prod, 'uCom'), 'UN');
-    // Continua contando entre os sem código de barras.
-    assert.equal(p.porMotivo['sem-codigo-barras'], 1);
+    // Sai dos que ficam como vieram e ganha a linha própria no resumo.
+    assert.equal(p.codigoAjustado, 1);
+    assert.equal(p.comoVieram, 6);
+    assert.equal(p.porMotivo['sem-codigo-barras'], 0);
     assert.equal(p.vinculados, 0);
+  });
+
+  it('o resumo: código ajustado em linha própria, no singular e no plural', () => {
+    const texto = comCean(ORIGINAL, '4', '7890000020016');
+    assert.deepEqual(linhasResumo(gerar(texto, '4', '2003').plano), [
+      '0 itens vão vinculados ao produto da casa',
+      '0 itens convertidos para a unidade de venda',
+      '1 item com código ajustado para o sistema de gestão (mesmo produto e quantidade)',
+      '6 itens ficam como vieram',
+      '6 sem produto da casa definido',
+    ]);
+    // Dois itens só com o código ajustado (SEM GTIN no 4, PSR- no 2).
+    const itens = lerArquivo(texto).nota.itens;
+    const esc = new Map([
+      ['2', escolha('2003', 'pessoa')],
+      ['4', escolha('2003', 'pessoa')],
+    ]);
+    const p = planejarImportacao(itens, esc, dadosDe(itens, esc));
+    assert.equal(p.codigoAjustado, 2);
+    assert.ok(
+      linhasResumo(p).includes(
+        '2 itens com código ajustado para o sistema de gestão (mesmo produto e quantidade)',
+      ),
+      linhasResumo(p).join(' | '),
+    );
+    // Sem nenhum ajustado, a linha não aparece.
+    assert.ok(!linhasResumo(plano).some((l) => l.includes('código ajustado')));
   });
 
   it('GTIN-14 com zero na frente também é o código de barras de outro produto', () => {
