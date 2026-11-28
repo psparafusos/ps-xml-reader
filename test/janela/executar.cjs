@@ -186,6 +186,15 @@ const primeiro = copia('t06-xml-stylesheet.xml');
 // Na rodada das imagens do README e na do catálogo, o app abre vazio.
 if (!process.env.PS_JANELA_README && !process.env.PS_JANELA_CATALOGO)
   process.argv.push(primeiro);
+// Rodado como "electron executar.cjs", o Electron não acha o package.json do
+// app e o app.getVersion() devolve a versão do Electron, que o rodapé da tela
+// inicial mostraria. O app instalado (package.json dentro do pacote) e o
+// npm start leem a versão do package.json; aqui ela vem do mesmo arquivo,
+// como o default_app do Electron faz.
+const VERSAO_APP = JSON.parse(
+  fs.readFileSync(path.join(RAIZ, 'package.json'), 'utf8'),
+).version;
+app.setVersion(VERSAO_APP);
 require(MAIN);
 
 const espera = (ms) => new Promise((r) => setTimeout(r, ms));

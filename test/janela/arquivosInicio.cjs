@@ -213,6 +213,21 @@ async function casosArquivosInicio(ctx) {
       );
       await inicio();
       await aguardar(`!!${linha('cadastro')}`, 10000, 'sem o item do cadastro');
+      // O rodapé mostra a versão do app (package.json), nunca a do Electron.
+      const { version } = JSON.parse(
+        fs.readFileSync(
+          path.join(__dirname, '..', '..', 'package.json'),
+          'utf8',
+        ),
+      );
+      const rodape = await avaliar(
+        `document.getElementById('versao').textContent`,
+      );
+      confere(
+        rodape === `versão ${version}` &&
+          !rodape.includes(process.versions.electron),
+        `versão no rodapé: ${rodape}`,
+      );
       const texto = await avaliar(`${linha('cadastro')}.innerText`);
       confere(
         texto.includes('Cadastro do sistema de gestão') &&

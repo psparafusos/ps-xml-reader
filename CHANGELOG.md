@@ -22,6 +22,9 @@ de commit (`git log`).
   barras da nota é o de outro produto do cadastro, e o `cProd` ganha o
   `PSR-` quando o fornecedor tem vínculo desse código para outro produto.
   Antes o sistema de gestão podia levar o item para esse outro produto.
+  No resumo antes de gravar, esses itens saem de "ficam como vieram" e
+  ganham uma linha própria ("1 item com código ajustado para o sistema de
+  gestão (mesmo produto e quantidade)").
 - **XML de importação, codificação**: a cópia, gravada em UTF-8, declara
   UTF-8 quando a nota declarava ISO-8859-1, windows-1252 ou UTF-16. Antes
   a cópia guardava a declaração do original, e uma nota assim com acento
@@ -71,10 +74,11 @@ de commit (`git log`).
   colunas de 4, 7 e 12% com ela; o item mostra a original e pede para
   confirmar a ajustada com a contabilidade (o Convênio ICMS 142/18 não traz
   a fórmula).
-- **Simples Nacional**: fornecedor do Simples usa a MVA das operações
-  internas (Convênio ICMS 142/18, cláusula décima primeira, § 1º), também
-  para comparar com a MVA retida. Antes era a da alíquota interestadual
-  esperada.
+- **Simples Nacional**: fornecedor do Simples usa a coluna de MVA da
+  alíquota interestadual esperada (7 ou 12%, 4% se importado), como os
+  outros fornecedores, também quando o item destaca ICMS e para comparar
+  com a MVA retida. O item diz "Fornecedor do Simples Nacional: coluna da
+  alíquota interestadual. Confirme com a sua contabilidade."
 - A regra "com ST, a entrada é 1403/2403 mesmo sem retenção" continua o
   padrão, com o texto "confirme com a sua contabilidade".
 

@@ -80,8 +80,15 @@ rede é a verificação dos documentos de referência, que vem desligada.
 1. Rode o instalador `PS Reader-<versão> Setup.exe` (gerado com
    `npm run make`). Ele instala só para o seu usuário, sem administrador, e
    abre o app. Windows 10 ou 11.
-2. Na primeira vez, informe o CNPJ da loja: com ele, o app avisa quando a
-   nota é de outra empresa.
+2. Na primeira vez, o app pede os dados da empresa:
+   - **CNPJ** (obrigatório): com ele, o app avisa quando a nota é de outra
+     empresa.
+   - **UF** (obrigatória): diz qual planilha de ST vale e se o CFOP de
+     entrada começa com 1 (fornecedor da mesma UF) ou com 2.
+   - **Atividade** (comércio ou indústria): escolhe a finalidade que já vem
+     marcada em cada item, revenda ou industrialização.
+   - **Índice de fidelização de montadora** (sim ou não): com "sim", os
+     itens de autopeças deixam escolher a MVA da venda com fidelização.
 3. Arraste o XML da nota para a janela ou clique em **Abrir arquivo**. No
    Explorer, o PS Reader também aparece no "Abrir com" do `.xml`.
 4. Confira e anote. **Salvar** grava a cópia `.psxml` na pasta de destino, e
@@ -118,6 +125,7 @@ the columns you choose, get warned about received quantities, totals that
 don't match, overdue installments or invoices addressed to another company,
 and save your check as a PDF. It also renders the DANFE and other fiscal
 documents (NFC-e, CT-e, NFS-e, events) exactly as in the XML, suggests ST,
-MVA and entry CFOP for each item, matches each item to the store's own
-product from an imported product catalog, and keeps per-user profiles. Nothing
-leaves your computer. Built with Electron and TypeScript; MIT license.
+MVA and entry CFOP for each item from the ST spreadsheet of the company's
+state (any Brazilian state, retail or industry), matches each item to the
+store's own product from an imported product catalog, and keeps per-user
+profiles. Nothing leaves your computer. Built with Electron and TypeScript; MIT license.

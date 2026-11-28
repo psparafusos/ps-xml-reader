@@ -1092,9 +1092,12 @@ observação, não como erro.
   Itens sem ICMS destacado (Simples Nacional, isentos, ST já retido) não
   são comparados. O app avisa, não decide: a ST, a MVA e o CFOP não mudam.
 - **Fornecedor do Simples Nacional** (item com CSOSN) e produto com ST: vale
-  a MVA das operações internas (a coluna da interna, ou a MVA original),
-  pelo Convênio ICMS 142/18, cláusula décima primeira, § 1º. A coluna MVA
-  mostra o porquê, e a MVA retida pelo fornecedor é comparada com essa.
+  a mesma coluna de MVA dos outros fornecedores, a da alíquota interestadual
+  esperada pela origem e pelos estados (7 ou 12%, 4% se importado), mesmo
+  quando o item não destaca ICMS. A coluna MVA diz "Fornecedor do Simples
+  Nacional: coluna da alíquota interestadual. Confirme com a sua
+  contabilidade.", e a MVA retida pelo fornecedor é comparada com essa.
+  Fornecedor da UF da empresa segue a regra de todos.
 - **MVA retida pelo fornecedor**: com a linha da planilha certa (o app
   decidiu ou a pessoa confirmou) e na revenda, a MVA da nota (`pMVAST`) é
   comparada com a da planilha na coluna da alíquota esperada, as duas com 2
@@ -1293,8 +1296,10 @@ processamento `<?ps-reader copia="importacao" ...?>`), fora de qualquer
 campo fiscal.
 
 **Antes de gravar**, um resumo mostra quantos itens vão vinculados, quantos
-foram convertidos de unidade e quantos ficam como vieram e por quê (sem
-produto, sem código de barras, sem fator), com a lista dos itens. **Gerar**
+foram convertidos de unidade, quantos só tiveram o código ajustado para o
+sistema de gestão (`SEM GTIN` no código de barras ou `PSR-` no código, com o
+mesmo produto, quantidade e preço) e quantos ficam como vieram e por quê
+(sem produto, sem código de barras, sem fator), com a lista dos itens. **Gerar**
 grava; **Cancelar** não grava nada.
 
 **Onde grava**: na pasta de destino, ao lado do `.psxml`, com o nome do
