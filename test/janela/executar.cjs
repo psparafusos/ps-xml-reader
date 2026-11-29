@@ -2711,6 +2711,7 @@ async function principal() {
   // contador do painel, .psxml e decisões lembradas. Antes do cadastro.cjs:
   // responde a pergunta do primeiro cadastro e tira o cadastro no fim.
   await casosCodigoCasa(contexto);
+  await require('./focoCasa.cjs').casosFocoCasa(contexto);
 
   // Cadastro do sistema de gestão na aba Documentos de referência
   // (cadastro.cjs): carregar, recusar sem trocar o carregado, remover.

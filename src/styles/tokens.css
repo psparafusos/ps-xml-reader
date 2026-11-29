@@ -167,6 +167,24 @@
   --botao-foco-espessura: 3px;
   --botao-foco-afastamento: 2px;
   --botao-desabilitado-opacidade: 0.45;
+  /* Foco pelo teclado, regra única do app (folha comum app.css): contorno
+     de 3 px afastado 2 px, preto sobre fundo claro e branco sobre a faixa
+     preta; por dentro onde o contêiner cortaria. Só por :focus-visible,
+     nunca no clique do mouse, e nenhum contorno nativo do navegador. */
+  --foco-cor: var(--botao-foco);
+  --foco-cor-sobre-escuro: var(--ps-branco);
+  --foco-espessura: var(--botao-foco-espessura);
+  --foco-afastamento: var(--botao-foco-afastamento);
+  --foco-afastamento-dentro: calc(-1 * var(--foco-espessura));
+  /* Campo de texto: borda clara e raio 6; no foco, borda preta e anel de
+     1 px, sem contorno. */
+  --campo-borda: #cbc5b8;
+  --campo-raio: var(--raio);
+  --campo-borda-foco: var(--ps-preto);
+  --campo-anel: 0 0 0 var(--borda) var(--campo-borda-foco);
+  /* Marca do rádio e da caixa de marcar (accent-color), nunca o azul do
+     sistema. */
+  --marca-cor: var(--ps-preto);
   /* Seletor de duas posições: a opção ativa fica preenchida com o destaque. */
   --seletor-ativo-fundo: var(--ps-preto);
   --seletor-ativo-texto: var(--ps-branco);

@@ -191,7 +191,10 @@ export function abrirConfiguracoes(
 
   const botoesAba = new Map<AbaConfig, HTMLButtonElement>();
   for (const a of ABAS_CONFIG) {
-    const b = botao('config__aba', el('span', '', ROTULO_ABA[a]));
+    const rotulo = el('span', '', ROTULO_ABA[a]);
+    // Largura do rótulo em negrito reservada (configuracoes.css).
+    rotulo.dataset.rotulo = ROTULO_ABA[a];
+    const b = botao('config__aba', rotulo);
     b.id = `config-aba-${a}`;
     b.setAttribute('role', 'tab');
     b.setAttribute('aria-controls', 'config-conteudo');

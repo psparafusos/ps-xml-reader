@@ -52,11 +52,6 @@
     user-select: text;
   }
 
-  .formato-original__campo:focus-visible {
-    outline: var(--botao-foco-espessura) solid var(--botao-foco);
-    outline-offset: 0;
-  }
-
   .formato-original__contador {
     min-width: 7em;
     font-size: var(--fs-sm);
