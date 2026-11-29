@@ -44,6 +44,20 @@
   --cartao-borda: #e2ded5;
   --cartao-raio: 12px;
   --cartao-raio-grande: 16px;
+  /* Marca grande da tela inicial sem documento (janela.css, .marca-inicio):
+     dentro do cabeçalho preto (barra de título mais faixa), a 36 px da
+     esquerda e centrada na altura dos dois. Com documento aberto, a barra
+     de título de sempre (logo de 20 px, nome e o documento). A camada fica
+     logo acima da barra de título (z-index 1100 em janela.css): a marca
+     passa um pouco da borda de baixo dela. */
+  --marca-inicio-margem: var(--bancada-margem);
+  --marca-inicio-logo: 44px;
+  --marca-inicio-espaco: var(--esp-3);
+  --marca-inicio-nome-tamanho: var(--fs-xl);
+  --marca-inicio-nome-peso: var(--peso-forte);
+  --marca-inicio-frase-tamanho: var(--fs-sm);
+  --marca-inicio-frase-cor: #bdbdbd;
+  --marca-inicio-camada: 1101;
   --pastilha-raio: 999px;
   --pastilha-escura-fundo: #2a2a2a;
   --pastilha-escura-borda: #3d3d3d;

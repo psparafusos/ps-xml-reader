@@ -352,9 +352,23 @@
          logo e as pastilhas (documentos, pasta de destino e perfil), a zona de
          soltar, o cartão dos documentos e as notas recentes. -->
     <section id="vazio" class="vazio inicio">
-      <!-- Barra preta da tela inicial: só o botão de perfil, à direita, na
-           mesma altura da barra da nota. -->
+      <!-- Barra preta da tela inicial: a marca grande à esquerda e o botão
+           de perfil à direita, na mesma altura da barra da nota. A marca
+           sobe até o alto da janela: com a barra de título (que aqui fica
+           sem logo e sem texto, janela.css) é um cabeçalho preto só. Não é
+           clicável e não tira a área de arrastar da barra de título. -->
       <header class="inicio__faixa">
+        <div id="marca-inicio" class="marca-inicio">
+          <img class="marca-inicio__logo" src="/assets/ps-logo.svg" alt="" />
+          <div class="marca-inicio__textos">
+            <span class="marca-inicio__nome">PS Reader</span>
+            <span class="marca-inicio__linha-frase">
+              <span class="marca-inicio__frase"
+                >Conferência de notas fiscais</span
+              >
+            </span>
+          </div>
+        </div>
         <div id="inicio-perfil" class="inicio__perfil"></div>
       </header>
 
