@@ -46,8 +46,12 @@ código), a janela mostra a tela de boas-vindas antes da tela inicial
 (`src/boasVindas.ts`). O app que o instalador abre (`--squirrel-firstrun`) e
 os eventos do Squirrel não mostram: ela fica para a primeira abertura normal.
 
-- **CNPJ da empresa** (obrigatório): 14 dígitos, com ou sem máscara,
-  conferido com os dígitos verificadores. Serve para conferir se as notas
+- **CNPJ da empresa** (obrigatório): 14 dígitos, conferido com os dígitos
+  verificadores. O campo põe a pontuação sozinho enquanto a pessoa digita
+  (00.000.000/0000-00) e aceita colar o número com ou sem pontuação, com
+  espaços nas pontas; texto colado com outro caractere (letras, dois-pontos)
+  não entra, e embaixo do campo aparece "Cole só o número do CNPJ, com ou
+  sem pontuação.". O `config.json` guarda só os dígitos. Serve para conferir se as notas
   abertas são da empresa (aviso de nota de outra empresa). Com notas
   recentes, a tela sugere o CNPJ de destinatário que mais aparece nelas; a
   sugestão só preenche o campo com **Usar este CNPJ** e nada é gravado antes
@@ -1056,7 +1060,10 @@ observação, não como erro.
   **Sem ST** já vem marcado quando a descrição da TIPI e as das linhas não
   têm palavra em comum e a nota veio sem CEST e sem ST retido.
 - **Outro** (CFOP manual): o CFOP (começando por 1, 2 ou 3), a MVA se
-  quiser e o motivo, obrigatório. Vira decisão lembrada, aparece como "CFOP
+  quiser e o motivo, obrigatório. O campo do CFOP aceita só 4 dígitos, sem
+  ponto, como o app mostra o CFOP (colar "2.102" vira 2102); o da MVA, até
+  3 dígitos e 2 casas, com vírgula (o ponto digitado vira vírgula; colar
+  aceita "56,94", "56.94" e "56,94%"). Vira decisão lembrada, aparece como "CFOP
   manual" na prévia e ganha uma marca no resumo de CFOPs do painel.
 - **Pelo histórico**: quando o mesmo NCM (8 dígitos) já tem 2 ou mais
   decisões lembradas e pelo menos 80% delas na mesma escolha, aparece a
@@ -1332,12 +1339,15 @@ para o cartão. Seis abas:
 
 - **Geral**: a pasta de destino (a mesma do "Salvando em", com
   **Trocar pasta...** e **Abrir pasta no Explorer**); **Empresa**: CNPJ da
-  empresa (obrigatório, sem valor padrão), **UF da empresa** (obrigatória),
+  empresa (obrigatório, sem valor padrão, com a mesma máscara da tela de
+  boas-vindas; a frase do colar aparece no erro do cartão), **UF da
+  empresa** (obrigatória),
   **Atividade** (comércio ou indústria) e a pergunta da fidelização de
   montadora, as chaves `cnpjEmpresa`, `ufEmpresa`, `atividadeEmpresa` e
   `fidelizacaoEmpresa` do `config.json` (vão no backup); **Avisos da
   nota**: **Aviso de vencimento (dias)** (padrão 15) e **Nota antiga
-  (dias)** (padrão 30), as chaves `diasAvisoVencimento` e `diasNotaAntiga`;
+  (dias)** (padrão 30), as chaves `diasAvisoVencimento` e `diasNotaAntiga`
+  (só números, até 4 dígitos: letra, sinal, ponto e vírgula não entram);
   e a **Verificação online**, com **Verificar ao abrir o app**.
 - **Perfis e colunas**: os perfis e **Abrir o editor de colunas** (ver
   Perfis de configuração).

@@ -424,6 +424,59 @@ async function casosBoasVindas(ctx) {
     },
     { limpar: false },
   );
+  await caso(
+    'boas-vindas e Configurações: o CNPJ formata ao digitar, ao apagar no meio e ao colar com e sem pontuação; texto com outro caractere não entra; o gravado fica sem pontuação',
+    async () => {
+      const c = novoCaso(null);
+      const r = await rodar('mascaras', c);
+      const FRASE = 'Cole só o número do CNPJ, com ou sem pontuação.';
+      const esperado = [
+        ['11.222.333/0001-81', 18, false],
+        ['12.223.330/0018-1', 1, false],
+        ['12.345.678/0001-95', 18, false],
+        ['12.345.678/0001-95', null, true],
+        ['12.345.678/0001-9', 17, false],
+        ['11.222.333/0001-81', 18, false],
+      ];
+      for (const [onde, lidos] of [
+        ['boas-vindas', r.boasVindas],
+        ['Configurações', r.configuracoes],
+      ]) {
+        confere(
+          Array.isArray(lidos) && lidos.length === esperado.length,
+          `${onde}: ${JSON.stringify(lidos)}`,
+        );
+        esperado.forEach(([valor, cursor, frase], i) => {
+          const l = lidos[i];
+          confere(
+            l.valor === valor && (cursor === null || l.cursor === cursor),
+            `${onde}, passo ${i + 1}: ${JSON.stringify(l)}`,
+          );
+          confere(
+            l.erros.includes(FRASE) === frase,
+            `${onde}, passo ${i + 1}, frase: ${JSON.stringify(l.erros)}`,
+          );
+        });
+      }
+      confere(
+        r.boasVindas[3].invalido === 'true',
+        'a frase do colar não marcou o campo das boas-vindas',
+      );
+      confere(
+        r.configBoasVindas.cnpjEmpresa === '11222333000181',
+        `CNPJ gravado nas boas-vindas: ${r.configBoasVindas.cnpjEmpresa}`,
+      );
+      confere(
+        r.configAberta === '11.222.333/0001-81',
+        `CNPJ nas Configurações: ${r.configAberta}`,
+      );
+      confere(
+        r.configFinal.cnpjEmpresa === '98765432000198',
+        `CNPJ gravado nas Configurações: ${r.configFinal.cnpjEmpresa}`,
+      );
+    },
+    { limpar: false },
+  );
 }
 
 module.exports = { casosBoasVindas };

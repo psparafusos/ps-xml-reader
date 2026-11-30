@@ -3,12 +3,55 @@
 // destinatário no texto de uma NF-e ou .psxml e a sugestão a partir das
 // notas recentes. Lógica pura, sem DOM e sem Electron.
 
-const soDigitos = (s: string) => s.replace(/\D/g, '');
+/** Tamanho do CNPJ sem a pontuação. */
+export const TAMANHO_CNPJ = 14;
 
-/** Dígito verificador do CNPJ para os `base` dígitos com os pesos dados. */
+/**
+ * Regra de caractere do CNPJ, por posição (0 a 13). É o ponto único dessa
+ * regra: a validação daqui e a máscara do campo (src/mascaras.ts) usam esta
+ * função. Hoje vale só dígito em todas as posições.
+ *
+ * CNPJ alfanumérico (pendente): letras maiúsculas e dígitos nas 12 primeiras
+ * posições e dígito nas 2 últimas. A mudança é só aqui; o cálculo do dígito
+ * verificador abaixo já usa o código do caractere menos 48, que é o da regra
+ * nova e dá o mesmo resultado para dígitos, e o teclado do campo
+ * (`CNPJ_SO_NUMEROS`) sai desta função.
+ */
+export function caractereCnpjValido(c: string, posicao: number): boolean {
+  return posicao >= 0 && posicao < TAMANHO_CNPJ && /^\d$/.test(c);
+}
+
+/** true se `c` vale em alguma posição do CNPJ. */
+export const caractereDoCnpj = (c: string) =>
+  Array.from({ length: TAMANHO_CNPJ }, (_, i) => i).some((i) =>
+    caractereCnpjValido(c, i),
+  );
+
+/** true se o CNPJ só tem números (o campo abre o teclado numérico). */
+export const CNPJ_SO_NUMEROS = !['A', 'Z'].some(caractereDoCnpj);
+
+/** Pontuação aceita no CNPJ digitado: ponto, barra, hífen e espaço. */
+export const ehPontuacaoCnpj = (c: string) => /^[./\s-]$/.test(c);
+
+/**
+ * O CNPJ sem a pontuação, ou null se tem caractere que não é do CNPJ nem
+ * pontuação. Não confere o tamanho nem a posição de cada caractere.
+ */
+export function cnpjSemPontuacao(texto: string): string | null {
+  let r = '';
+  for (const c of texto) {
+    if (ehPontuacaoCnpj(c)) continue;
+    if (!caractereDoCnpj(c)) return null;
+    r += c;
+  }
+  return r;
+}
+
+/** Dígito verificador do CNPJ para os caracteres de `base` com os pesos dados. */
 function digito(base: string, pesos: number[]): number {
   let soma = 0;
-  for (let i = 0; i < pesos.length; i++) soma += Number(base[i]) * pesos[i];
+  for (let i = 0; i < pesos.length; i++)
+    soma += (base.charCodeAt(i) - 48) * pesos[i];
   const resto = soma % 11;
   return resto < 2 ? 0 : 11 - resto;
 }
@@ -17,14 +60,20 @@ const PESOS_1 = [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2];
 const PESOS_2 = [6, ...PESOS_1];
 
 /**
- * true se `digitos` (só dígitos) é um CNPJ válido: 14 dígitos, não todos
- * iguais, com os dois dígitos verificadores certos.
+ * true se `cnpj` (sem pontuação) é um CNPJ válido: 14 caracteres, cada um
+ * válido na sua posição, não todos iguais, com os dois dígitos
+ * verificadores certos.
  */
-export function cnpjValido(digitos: string): boolean {
-  if (!/^\d{14}$/.test(digitos) || /^(\d)\1{13}$/.test(digitos)) return false;
-  const d1 = digito(digitos, PESOS_1);
-  const d2 = digito(digitos.slice(0, 12) + String(d1), PESOS_2);
-  return digitos.endsWith(`${d1}${d2}`);
+export function cnpjValido(cnpj: string): boolean {
+  if (
+    cnpj.length !== TAMANHO_CNPJ ||
+    ![...cnpj].every(caractereCnpjValido) ||
+    /^(.)\1*$/.test(cnpj)
+  )
+    return false;
+  const d1 = digito(cnpj, PESOS_1);
+  const d2 = digito(cnpj.slice(0, 12) + String(d1), PESOS_2);
+  return cnpj.endsWith(`${d1}${d2}`);
 }
 
 /**
@@ -34,18 +83,17 @@ export function cnpjValido(digitos: string): boolean {
 export function problemaCnpj(texto: string): string | null {
   const t = texto.trim();
   if (!t) return 'Digite o CNPJ da empresa.';
-  if (/[^\d./\s-]/.test(t))
-    return 'Use só números, pontos, barra e hífen no CNPJ.';
-  const d = soDigitos(t);
-  if (d.length !== 14) return 'O CNPJ precisa ter 14 dígitos.';
+  const d = cnpjSemPontuacao(t);
+  if (d === null) return 'Use só números, pontos, barra e hífen no CNPJ.';
+  if (d.length !== TAMANHO_CNPJ) return 'O CNPJ precisa ter 14 dígitos.';
   if (!cnpjValido(d)) return 'CNPJ inválido: confira os dígitos.';
   return null;
 }
 
-/** CNPJ válido para a configuração, só dígitos; senão null. */
+/** CNPJ válido para a configuração, sem pontuação; senão null. */
 export function cnpjDaConfig(v: unknown): string | null {
   if (typeof v !== 'string' || problemaCnpj(v)) return null;
-  return soDigitos(v);
+  return cnpjSemPontuacao(v.trim());
 }
 
 /** "11222333000181" -> "11.222.333/0001-81" (outro tamanho fica como está). */

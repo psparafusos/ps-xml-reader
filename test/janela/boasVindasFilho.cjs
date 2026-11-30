@@ -106,6 +106,52 @@ const digitarCnpj = (texto) =>
     return true;
   })()`);
 
+/**
+ * Mexe num campo com máscara como a pessoa: cada passo põe o cursor (ou
+ * seleciona tudo) e digita, apaga com Backspace ou cola. Digitar e apagar
+ * são o beforeinput que o navegador manda na tecla; colar é o evento paste
+ * com o texto dentro dele (sem a área de transferência do Windows). Os
+ * passos com `ler` devolvem o valor, o cursor e os erros à mostra.
+ */
+const editarCampo = (id, passos) =>
+  avaliar(`(() => {
+    const c = document.getElementById(${JSON.stringify(id)});
+    if (!c) return null;
+    c.focus();
+    const lidos = [];
+    for (const p of ${JSON.stringify(passos)}) {
+      if (p.tudo) c.select();
+      if (p.cursor !== undefined) c.setSelectionRange(p.cursor, p.cursor);
+      for (const ch of p.digitar ?? '')
+        c.dispatchEvent(new InputEvent('beforeinput', { inputType: 'insertText', data: ch, bubbles: true, cancelable: true }));
+      if (p.apagar)
+        c.dispatchEvent(new InputEvent('beforeinput', { inputType: 'deleteContentBackward', bubbles: true, cancelable: true }));
+      if (p.colar !== undefined) {
+        const dt = new DataTransfer();
+        dt.setData('text/plain', p.colar);
+        c.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+      }
+      if (p.ler)
+        lidos.push({
+          valor: c.value,
+          cursor: c.selectionStart,
+          invalido: c.getAttribute('aria-invalid'),
+          erros: [...document.querySelectorAll('.boas-vindas__erro, .config__erro')].filter((e) => !e.hidden).map((e) => e.textContent),
+        });
+    }
+    return lidos;
+  })()`);
+
+/** Passos iguais nos dois campos do CNPJ (boas-vindas e Configurações). */
+const PASSOS_CNPJ = [
+  { tudo: true, digitar: '11222333000181', ler: true },
+  { cursor: 3, apagar: true, ler: true },
+  { tudo: true, colar: '  12.345.678/0001-95 ', ler: true },
+  { tudo: true, colar: 'CNPJ: 11.222.333/0001-81', ler: true },
+  { cursor: 18, apagar: true, ler: true },
+  { tudo: true, colar: '11222333000181', ler: true },
+];
+
 /** Abre o seletor da UF e escolhe a sigla (o menu do app, como a pessoa). */
 const escolherUf = (sigla) =>
   avaliar(`(async () => {
@@ -333,6 +379,63 @@ const roteiros = {
       config: lerConfig(),
       avisos,
       capturadas,
+    };
+  },
+
+  /**
+   * Máscara do CNPJ: digitar, apagar no meio e colar com e sem pontuação,
+   * nas boas-vindas e em Configurações › Empresa; o gravado fica sem
+   * pontuação.
+   */
+  async mascaras() {
+    await aguardar(TELA, 30000, 'a tela de boas-vindas não apareceu');
+    const boasVindas = await editarCampo('boas-vindas-cnpj', PASSOS_CNPJ);
+    await escolherUf('SP');
+    await comecar();
+    await aguardar(`!(${TELA})`, 15000, 'a tela não fechou');
+    await aguardar(visivel('vazio'), 5000, 'a tela inicial não apareceu');
+    const configBoasVindas = lerConfig();
+    // Perfil › Configurações, como a pessoa.
+    await avaliar(`document.getElementById('btn-perfil').click(); true`);
+    await aguardar(
+      `!!document.querySelector('.perfil-rapido__opcao--config')`,
+      10000,
+      'o menu do perfil não abriu',
+    );
+    await avaliar(
+      `document.querySelector('.perfil-rapido__opcao--config').click(); true`,
+    );
+    await aguardar(
+      `!!document.getElementById('config-cnpj') && document.getElementById('config-cnpj').value !== ''`,
+      15000,
+      'o CNPJ das Configurações não apareceu',
+    );
+    const configAberta = await avaliar(
+      `document.getElementById('config-cnpj').value`,
+    );
+    const configuracoes = await editarCampo('config-cnpj', PASSOS_CNPJ);
+    // O CNPJ colado por último volta a ser o gravado; Salvar com outro.
+    await editarCampo('config-cnpj', [
+      { tudo: true, digitar: '98765432000198' },
+    ]);
+    const salvou = await avaliar(`(() => {
+      const b = [...document.getElementById('config-cnpj').closest('.config__cartao').querySelectorAll('button')].find((x) => x.textContent.trim() === 'Salvar');
+      if (!b) return false;
+      b.click();
+      return true;
+    })()`);
+    confere(salvou, 'botão Salvar da Empresa não achado');
+    await aguardar(
+      `document.querySelector('dialog.painel--config .painel__status')?.textContent === 'Empresa salva.'`,
+      15000,
+      'a empresa não foi salva',
+    );
+    return {
+      boasVindas,
+      configBoasVindas,
+      configAberta,
+      configuracoes,
+      configFinal: lerConfig(),
     };
   },
 

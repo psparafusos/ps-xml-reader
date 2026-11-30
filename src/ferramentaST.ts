@@ -14,6 +14,7 @@
 import { perguntar } from './dialogos';
 import { botao, botaoFecharPainel, el, icone, iconeSinal } from './dom';
 import { ICONES } from './icones';
+import { ligarMascara, mascaraCfop, mascaraMva } from './mascaras';
 import { criarMenuEscolha, type OpcaoMenu, type Seletor } from './menuEscolha';
 import {
   chaveDecisao,
@@ -1059,7 +1060,8 @@ export function abrirFerramentaST(c: ContextoST): void {
       'st__manual-curto',
     );
     campoCfop.input.inputMode = 'numeric';
-    campoCfop.input.maxLength = 5;
+    campoCfop.input.maxLength = 4;
+    ligarMascara(campoCfop.input, mascaraCfop);
     const campoMva = campo(
       'mva',
       'MVA % (opcional)',
@@ -1068,6 +1070,7 @@ export function abrirFerramentaST(c: ContextoST): void {
       'st__manual-curto',
     );
     campoMva.input.inputMode = 'decimal';
+    ligarMascara(campoMva.input, mascaraMva);
     const campoMotivo = campo(
       'motivo',
       'Motivo',

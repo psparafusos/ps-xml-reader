@@ -31,7 +31,14 @@ import {
   type TipoDecisao,
 } from './filtroDecisoes';
 import { ICONES } from './icones';
-import { mascaraCnpj } from './nfe/cnpj';
+import {
+  FRASE_COLAR_CNPJ,
+  ligarFiltroDias,
+  ligarMascara,
+  mascaraCnpj,
+  preencherComMascara,
+} from './mascaras';
+import { CNPJ_SO_NUMEROS } from './nfe/cnpj';
 import {
   MOTIVO_SEM_UF,
   OPCOES_ATIVIDADE,
@@ -364,9 +371,16 @@ function abaGeral({ area, status }: Hospede): void {
   const menus = criarMenuEscolha(camadaMenus);
   const cnpj = el('input', 'config__entrada config__campo-cnpj');
   cnpj.id = 'config-cnpj';
-  cnpj.inputMode = 'numeric';
+  cnpj.inputMode = CNPJ_SO_NUMEROS ? 'numeric' : 'text';
   cnpj.autocomplete = 'off';
   cnpj.maxLength = 18;
+  // Máscara ao digitar e ao colar; colar texto com outro caractere não
+  // entra e a frase vai para o erro do cartão, que some ao continuar.
+  ligarMascara(cnpj, mascaraCnpj, (frase) => mostrarErro(erroEmpresa, frase));
+  cnpj.addEventListener('input', () => {
+    if (erroEmpresa.textContent === FRASE_COLAR_CNPJ)
+      mostrarErro(erroEmpresa, null);
+  });
   let uf = '';
   const selUf = menus.seletor({
     rotulo: 'UF da empresa',
@@ -424,6 +438,8 @@ function abaGeral({ area, status }: Hospede): void {
   diasAntiga.type = 'number';
   diasAntiga.min = '0';
   diasAntiga.max = '3650';
+  ligarFiltroDias(diasVenc);
+  ligarFiltroDias(diasAntiga);
   const salvar = botao(
     'botao botao--principal botao--pequeno',
     el('span', '', 'Salvar'),
@@ -437,7 +453,7 @@ function abaGeral({ area, status }: Hospede): void {
     return el('div', 'config__campo', l, input, a);
   };
   const preencherEmpresa = (c: ConfigAvisos) => {
-    cnpj.value = mascaraCnpj(c.cnpjEmpresa ?? '');
+    preencherComMascara(cnpj, mascaraCnpj, c.cnpjEmpresa ?? '');
     uf = c.ufEmpresa ?? '';
     selUf.definirOpcoes(opcoesUf(), uf);
     atividade = c.atividadeEmpresa;

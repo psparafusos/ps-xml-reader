@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
+  CNPJ_SO_NUMEROS,
+  caractereCnpjValido,
   cnpjDaConfig,
+  cnpjSemPontuacao,
   cnpjDestinatarioDoTexto,
   cnpjMaisFrequente,
   cnpjValido,
@@ -113,5 +116,22 @@ describe('cnpjMaisFrequente', () => {
   it('sem nenhum CNPJ: null', () => {
     assert.equal(cnpjMaisFrequente([]), null);
     assert.equal(cnpjMaisFrequente([null, null]), null);
+  });
+});
+
+describe('regra de caractere do CNPJ', () => {
+  it('hoje só dígitos, nas 14 posições', () => {
+    assert.ok(caractereCnpjValido('0', 0));
+    assert.ok(caractereCnpjValido('9', 13));
+    assert.ok(!caractereCnpjValido('A', 0));
+    assert.ok(!caractereCnpjValido('1', 14));
+    assert.ok(!caractereCnpjValido('.', 2));
+    assert.ok(CNPJ_SO_NUMEROS);
+  });
+
+  it('tira a pontuação e recusa outro caractere', () => {
+    assert.equal(cnpjSemPontuacao('11.222.333/0001-81'), '11222333000181');
+    assert.equal(cnpjSemPontuacao(' 11 222 '), '11222');
+    assert.equal(cnpjSemPontuacao('11.222a'), null);
   });
 });

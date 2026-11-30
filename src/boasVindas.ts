@@ -25,7 +25,12 @@ import {
 import type { Atividade } from './fiscal/entrada';
 import { ICONES } from './icones';
 import { criarMenuEscolha } from './menuEscolha';
-import { mascaraCnpj, problemaCnpj } from './nfe/cnpj';
+import {
+  ligarMascara,
+  mascaraCnpj as mascaraCampoCnpj,
+  preencherComMascara,
+} from './mascaras';
+import { CNPJ_SO_NUMEROS, mascaraCnpj, problemaCnpj } from './nfe/cnpj';
 
 export const TITULO_BOAS_VINDAS = 'Boas-vindas ao PS Reader';
 export const TITULO_SO_UF = 'Falta a UF da empresa';
@@ -189,7 +194,7 @@ export function mostrarBoasVindas(
     // CNPJ da empresa (obrigatório).
     const cnpj = el('input', 'boas-vindas__entrada boas-vindas__entrada--cnpj');
     cnpj.id = 'boas-vindas-cnpj';
-    cnpj.inputMode = 'numeric';
+    cnpj.inputMode = CNPJ_SO_NUMEROS ? 'numeric' : 'text';
     cnpj.autocomplete = 'off';
     cnpj.spellcheck = false;
     cnpj.maxLength = 18;
@@ -202,7 +207,7 @@ export function mostrarBoasVindas(
         el('span', '', 'Usar este CNPJ'),
       );
       usar.addEventListener('click', () => {
-        cnpj.value = mascaraCnpj(estado.cnpjSugerido!);
+        preencherComMascara(cnpj, mascaraCampoCnpj, estado.cnpjSugerido!);
         mostrarErro(campoCnpj.erro, cnpj, null);
         cnpj.focus();
       });
@@ -229,12 +234,13 @@ export function mostrarBoasVindas(
       TEXTO_CNPJ,
       ...(sugestao ? [sugestao] : []),
     );
+    // A máscara formata ao digitar e ao colar; colar texto com outro
+    // caractere não entra e a frase diz o que fazer.
+    ligarMascara(cnpj, mascaraCampoCnpj, (frase) =>
+      mostrarErro(campoCnpj.erro, cnpj, frase),
+    );
     cnpj.addEventListener('input', () => {
       if (!campoCnpj.erro.hidden) mostrarErro(campoCnpj.erro, cnpj, null);
-    });
-    cnpj.addEventListener('blur', () => {
-      if (!problemaCnpj(cnpj.value))
-        cnpj.value = mascaraCnpj(cnpj.value.replace(/\D/g, ''));
     });
 
     // Nome do perfil (opcional, já preenchido).

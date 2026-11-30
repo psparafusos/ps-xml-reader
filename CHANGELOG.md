@@ -6,6 +6,13 @@ de commit (`git log`).
 
 ## Não lançada
 
+- **Máscara nos campos com formato próprio**: o CNPJ (tela de boas-vindas,
+  sugestão "Usar este CNPJ" e Configurações › Empresa) põe a pontuação
+  sozinho enquanto a pessoa digita e aceita colar com ou sem pontuação;
+  texto colado com outro caractere não entra e a frase diz o que fazer. O
+  CFOP e a MVA do "Outro" da ferramenta de ST e os dias dos avisos também
+  só aceitam o formato deles. O valor gravado não muda (o CNPJ continua só
+  com os dígitos).
 - **Código da casa, filial contra código de barras**: quando o vínculo de
   outra filial do fornecedor aponta um produto e o código de barras da nota
   aponta outro, o item fica com os dois para escolher, e o aviso diz o
