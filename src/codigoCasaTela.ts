@@ -36,6 +36,7 @@ import type {
 import { novaCaixa } from './dialogos';
 import { botao, el, icone, iconeSinal } from './dom';
 import { ICONES } from './icones';
+import { ligarMascara, mascaraFator } from './mascaras';
 import type { Item, Nota } from './nfe/tipos';
 
 export interface AcoesCodigoCasa {
@@ -377,6 +378,13 @@ export function criarCodigoCasa(acoes: AcoesCodigoCasa): CodigoCasaTela {
       const erro = el('p', 'caixa-dialogo__erro');
       erro.hidden = true;
       erro.setAttribute('role', 'alert');
+      // Máscara do fator: o ponto digitado, o colar que não entra e o
+      // milhar lido sem vírgula deixam a frase embaixo do campo, que some
+      // quando a pessoa continua digitando.
+      ligarMascara(campoFator, mascaraFator, (frase) => {
+        erro.textContent = frase;
+        erro.hidden = false;
+      });
       campoFator.addEventListener('input', () => {
         fatorEditado = true;
         erro.hidden = true;

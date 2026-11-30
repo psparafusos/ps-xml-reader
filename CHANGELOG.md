@@ -13,6 +13,13 @@ de commit (`git log`).
   CFOP e a MVA do "Outro" da ferramenta de ST e os dias dos avisos também
   só aceitam o formato deles. O valor gravado não muda (o CNPJ continua só
   com os dígitos).
+- **Fator do Código da casa**: o campo põe o ponto de milhar sozinho e a
+  decimal é só com vírgula (o ponto digitado lembra isso embaixo do
+  campo). Colar e o **Usar** leem o número pela mesma regra: "0.500" agora
+  é 0,5 (antes era 500); o ponto sem vírgula lido como milhar ("1.250")
+  entra com a frase "Lido como 1.250 (mil duzentos e cinquenta). Para
+  decimais, use vírgula."; o que não se lê ou não cabe não entra, com o
+  motivo.
 - **Código da casa, filial contra código de barras**: quando o vínculo de
   outra filial do fornecedor aponta um produto e o código de barras da nota
   aponta outro, o item fica com os dois para escolher, e o aviso diz o

@@ -1236,7 +1236,18 @@ decisão lembrada levam o check verde, sem barras.
 - **Nenhum (vincular no sistema de gestão)**, para o item que ainda não tem
   produto na loja;
 - o **Fator**: quantas unidades de venda há em uma unidade da nota, sugerido
-  pelo cadastro e editável (aceita vírgula, como 0,5).
+  pelo cadastro e editável. O campo põe o ponto de milhar sozinho (1.000),
+  vai até 999.999 com até 6 casas, e a decimal é com vírgula (0,5): o ponto
+  digitado não entra e embaixo do campo aparece "Use vírgula para
+  decimais.". Colar segue a mesma leitura do **Usar**: com vírgula, o ponto
+  é milhar ("1.000,5"); sem vírgula, o ponto é milhar quando o número tem o
+  desenho de milhar ("1.000", "12.500", nunca começando por 0) e decimal nos
+  outros casos ("1.5", "0.500", "1234.567"). Quando o ponto colado sem
+  vírgula é lido como milhar, o valor entra e a frase confirma a leitura
+  ("Lido como 1.250 (mil duzentos e cinquenta). Para decimais, use
+  vírgula."; o número por extenso só quando é curto). O que não se lê
+  ("1.2.3", letras) ou não cabe ("1.000.000", mais de 6 casas) não entra, e
+  a frase diz o motivo. As frases somem quando a pessoa continua digitando.
 
 **Usar** grava a escolha, **Cancelar** deixa como estava e **Voltar ao
 automático** (quando o item tem escolha da pessoa ou decisão lembrada) volta

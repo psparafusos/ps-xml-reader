@@ -360,15 +360,75 @@ export const ROTULO_ORIGEM: Record<OrigemCodigoCasa, string> = {
 export const textoFator = (n: number) =>
   n.toLocaleString('pt-BR', { maximumFractionDigits: 6 });
 
+/** Leitura de um fator escrito ou colado: as partes do número, ou o motivo. */
+export type LeituraFator =
+  | {
+      ok: true;
+      /** Dígitos antes da vírgula, sem o ponto de milhar. */
+      inteiro: string;
+      /** Dígitos depois da vírgula; null sem parte decimal. */
+      decimais: string | null;
+      /** Sem vírgula e com o ponto lido como milhar ("1.250"): pode ser engano. */
+      milharSemVirgula: boolean;
+    }
+  | { ok: false; motivo: string };
+
+/** Milhar bem escrito: 1 a 3 dígitos (sem começar por 0) e grupos de 3. */
+const MILHAR = /^[1-9]\d{0,2}(\.\d{3})+$/;
+
+/**
+ * Regra única de leitura do fator (o "Usar" do quadro e o colar no campo).
+ * Com vírgula, a vírgula é a decimal e o ponto só vale como milhar
+ * ("1.000,5"). Sem vírgula, o ponto é milhar quando o número tem o desenho
+ * de milhar ("1.000", "12.500"; nunca começando por 0) e decimal nos outros
+ * casos ("1.5", "0.500", "1234.567"). Espaços não contam.
+ */
+export function lerTextoFator(texto: string): LeituraFator {
+  const t = texto.trim().replace(/\s/g, '');
+  const erro = (motivo: string): LeituraFator => ({ ok: false, motivo });
+  if (/[^\d.,]/.test(t))
+    return erro('O fator só aceita números, com vírgula para decimais.');
+  const partes = t.split(',');
+  if (partes.length > 2) return erro('O número tem mais de uma vírgula.');
+  if (partes.length === 2) {
+    const [int, dec] = partes;
+    if (int.includes('.') && !MILHAR.test(int))
+      return erro('Com vírgula, o ponto só vale para milhar, como em 1.000,5.');
+    if (!/^[\d.]+$/.test(int) || !/^\d+$/.test(dec))
+      return erro('Não deu para ler o número. Escreva como 12 ou 0,5.');
+    return {
+      ok: true,
+      inteiro: int.replace(/\./g, ''),
+      decimais: dec,
+      milharSemVirgula: false,
+    };
+  }
+  if (/^\d+$/.test(t))
+    return { ok: true, inteiro: t, decimais: null, milharSemVirgula: false };
+  if (MILHAR.test(t))
+    return {
+      ok: true,
+      inteiro: t.replace(/\./g, ''),
+      decimais: null,
+      milharSemVirgula: true,
+    };
+  const m = /^(\d+)\.(\d+)$/.exec(t);
+  if (m)
+    return { ok: true, inteiro: m[1], decimais: m[2], milharSemVirgula: false };
+  if (!t || !/\d/.test(t))
+    return erro('Não deu para ler o número. Escreva como 12 ou 0,5.');
+  return erro(
+    'Os pontos não formam milhar, como em 1.000. Para decimais, use vírgula.',
+  );
+}
+
 /** Fator digitado ("12", "0,5", "1.000"); null se não é um número maior que zero. */
 export function lerFator(texto: string): number | null {
-  const t = texto.trim().replace(/\s/g, '');
-  if (!/^\d{1,3}(\.\d{3})*(,\d+)?$|^\d+([.,]\d+)?$/.test(t)) return null;
-  const n = /,/.test(t)
-    ? Number(t.replace(/\./g, '').replace(',', '.'))
-    : /^\d{1,3}(\.\d{3})+$/.test(t)
-      ? Number(t.replace(/\./g, ''))
-      : Number(t);
+  const l = lerTextoFator(texto);
+  if (!l.ok) return null;
+  const n = Number(
+    l.decimais === null ? l.inteiro : `${l.inteiro}.${l.decimais}`,
+  );
   return Number.isFinite(n) && n > 0 ? n : null;
 }
 

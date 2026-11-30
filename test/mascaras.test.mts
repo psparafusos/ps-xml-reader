@@ -2,13 +2,17 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
   FRASE_COLAR_CNPJ,
+  FRASE_VIRGULA_DECIMAL,
   aplicar,
+  avisoMilhar,
   diasCabem,
   formatarValor,
   mascaraCfop,
   mascaraCnpj,
+  mascaraFator,
   mascaraMva,
   normalizar,
+  porExtenso,
   textoDeDias,
   type Estado,
   type Mascara,
@@ -247,5 +251,123 @@ describe('filtro dos dias', () => {
     assert.ok(diasCabem(''));
     assert.ok(diasCabem('3650'));
     assert.ok(!diasCabem('36500'));
+  });
+});
+
+/** Colar no campo vazio: o campo (com o cursor) e o aviso, ou a recusa. */
+function colarFator(texto: string): string {
+  const r = aplicar(mascaraFator, estado('|'), { tipo: 'colar', texto });
+  if (r === null) return 'nada';
+  if ('recusa' in r) return `recusa: ${r.frase ?? ''}`;
+  const campo = `${r.valor.slice(0, r.cursor)}|${r.valor.slice(r.cursor)}`;
+  return r.aviso ? `${campo} aviso: ${r.aviso}` : campo;
+}
+
+describe('máscara do Fator', () => {
+  it('formata o milhar enquanto digita, com vírgula decimal', () => {
+    assert.equal(digitarTudo(mascaraFator, '1000'), '1.000|');
+    assert.equal(digitarTudo(mascaraFator, '0,5'), '0,5|');
+    assert.equal(digitarTudo(mascaraFator, '1000,25'), '1.000,25|');
+    assert.equal(digitarTudo(mascaraFator, ',5'), '0,5|');
+    assert.equal(digitarTudo(mascaraFator, '007'), '7|');
+  });
+
+  it('ponto digitado não entra e lembra a vírgula', () => {
+    assert.equal(
+      digitar(mascaraFator, '12|', '.'),
+      `recusa: ${FRASE_VIRGULA_DECIMAL}`,
+    );
+    assert.equal(digitar(mascaraFator, '12|', 'x'), 'recusa: ');
+  });
+
+  it('não passa de 999.999 nem de 6 casas', () => {
+    assert.equal(digitarTudo(mascaraFator, '1234567'), '123.456|');
+    assert.equal(digitarTudo(mascaraFator, '0,1234567'), '0,123456|');
+    assert.equal(digitar(mascaraFator, '1,5|', ','), 'recusa: ');
+  });
+
+  it('apaga no meio, inclusive em cima do ponto de milhar', () => {
+    assert.equal(tras(mascaraFator, '1.0|00'), '1|00');
+    assert.equal(tras(mascaraFator, '12.|500'), '1|.500');
+    assert.equal(frente(mascaraFator, '1|.000'), '1|00');
+    assert.equal(tras(mascaraFator, '1|.000'), '|0');
+  });
+
+  it('cola os seis casos combinados', () => {
+    assert.equal(
+      colarFator('1.000'),
+      '1.000| aviso: Lido como 1.000 (mil). Para decimais, use vírgula.',
+    );
+    assert.equal(colarFator('1.000,5'), '1.000,5|');
+    assert.equal(colarFator('0.01'), '0,01|');
+    assert.equal(colarFator('1.5'), '1,5|');
+    assert.equal(colarFator('12'), '12|');
+    assert.equal(colarFator('1,5'), '1,5|');
+  });
+
+  it('cola os casos que a regra simples errava', () => {
+    assert.equal(colarFator('0.500'), '0,500|');
+    assert.equal(colarFator('1234.567'), '1.234,567|');
+  });
+
+  it('milhar sem vírgula entra com o aviso, com o extenso só quando é simples', () => {
+    assert.equal(
+      colarFator('1.250'),
+      '1.250| aviso: Lido como 1.250 (mil duzentos e cinquenta). Para decimais, use vírgula.',
+    );
+    assert.equal(
+      colarFator('123.456'),
+      '123.456| aviso: Lido como 123.456. Para decimais, use vírgula.',
+    );
+    assert.equal(colarFator(' 2.500 '), `2.500| aviso: ${avisoMilhar(2500)}`);
+  });
+
+  it('o que não se lê ou não cabe não entra, com o motivo', () => {
+    assert.equal(colarFator('1.000.000'), 'recusa: O fator vai até 999.999.');
+    assert.equal(
+      colarFator('1.2.3'),
+      'recusa: Os pontos não formam milhar, como em 1.000. Para decimais, use vírgula.',
+    );
+    assert.equal(
+      colarFator('12 caixas'),
+      'recusa: O fator só aceita números, com vírgula para decimais.',
+    );
+    assert.equal(
+      colarFator('1,5,0'),
+      'recusa: O número tem mais de uma vírgula.',
+    );
+    assert.equal(
+      colarFator('1.25,5'),
+      'recusa: Com vírgula, o ponto só vale para milhar, como em 1.000,5.',
+    );
+    assert.equal(
+      colarFator('0,1234567'),
+      'recusa: O fator tem no máximo 6 casas depois da vírgula.',
+    );
+  });
+
+  it('colar no meio e colar num campo já preenchido', () => {
+    assert.equal(colar(mascaraFator, '1|', '5'), '15|');
+    assert.equal(colar(mascaraFator, '12,5|', '0,5'), '0,5|');
+  });
+});
+
+describe('número por extenso', () => {
+  it('escreve de 1 a 999.999', () => {
+    assert.equal(porExtenso(1), 'um');
+    assert.equal(porExtenso(100), 'cem');
+    assert.equal(porExtenso(101), 'cento e um');
+    assert.equal(porExtenso(1000), 'mil');
+    assert.equal(porExtenso(1001), 'mil e um');
+    assert.equal(porExtenso(1250), 'mil duzentos e cinquenta');
+    assert.equal(porExtenso(2500), 'dois mil e quinhentos');
+    assert.equal(porExtenso(12000), 'doze mil');
+    assert.equal(porExtenso(120000), 'cento e vinte mil');
+    assert.equal(
+      porExtenso(999999),
+      'novecentos e noventa e nove mil novecentos e noventa e nove',
+    );
+    assert.equal(porExtenso(0), null);
+    assert.equal(porExtenso(1000000), null);
   });
 });

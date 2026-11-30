@@ -1,11 +1,12 @@
-// Máscaras de digitação dos campos com formato próprio: CNPJ, CFOP, MVA e
-// os dias dos avisos. A máscara formata ao digitar e ao colar, mantém o
+// Máscaras de digitação dos campos com formato próprio: CNPJ, CFOP, MVA,
+// fator do Código da casa e os dias dos avisos. A máscara formata ao digitar e ao colar, mantém o
 // cursor no lugar e não deixa passar do tamanho; o valor gravado não muda
 // (quem grava continua lendo o texto do campo com as funções de sempre).
 //
 // A parte de cima é lógica pura (testada em test/mascaras.test.mts); a de
 // baixo liga uma máscara a um campo da tela.
 
+import { lerTextoFator, textoFator } from './cadastro/codigoCasa';
 import {
   TAMANHO_CNPJ,
   caractereCnpjValido,
@@ -24,6 +25,12 @@ const recusa = (frase: string | null = null): Recusa => ({
   frase,
 });
 
+/** Texto colado que entrou, com um aviso para mostrar embaixo do campo. */
+export interface ColadoComAviso {
+  texto: string;
+  aviso: string;
+}
+
 /**
  * Uma máscara trabalha com os caracteres "do valor" (o bruto: os dígitos do
  * CNPJ, os dígitos e a vírgula de um número) e põe a pontuação dela por
@@ -34,8 +41,8 @@ export interface Mascara {
   doValor(c: string): boolean;
   /** Texto digitado, já como caracteres do valor, ou a recusa. */
   digitado(texto: string): string | Recusa;
-  /** Texto colado, já como caracteres do valor, ou a recusa. */
-  colado(texto: string): string | Recusa;
+  /** Texto colado, já como caracteres do valor (com um aviso ou não), ou a recusa. */
+  colado(texto: string): string | ColadoComAviso | Recusa;
   /**
    * Confere e arruma o bruto (zeros à esquerda, por exemplo), levando junto
    * a posição do cursor (contada em caracteres do bruto); null se não cabe.
@@ -62,8 +69,11 @@ export type Operacao =
   | { tipo: 'colar'; texto: string }
   | { tipo: 'apagar'; direcao: 'tras' | 'frente' };
 
-/** Novo valor e cursor; a recusa; ou null quando nada muda. */
-export type Resultado = { valor: string; cursor: number } | Recusa | null;
+/** Novo valor e cursor (com o aviso do colar); a recusa; ou null quando nada muda. */
+export type Resultado =
+  | { valor: string; cursor: number; aviso?: string }
+  | Recusa
+  | null;
 
 /** O bruto de um texto: só os caracteres do valor. */
 const brutoDe = (m: Mascara, texto: string) =>
@@ -115,17 +125,22 @@ export function aplicar(m: Mascara, e: Estado, op: Operacao): Resultado {
       montar(m, bruto.slice(0, inicio) + bruto.slice(fim), inicio) ?? recusa()
     );
   }
-  const texto =
+  const lido =
     op.tipo === 'digitar' ? m.digitado(op.texto) : m.colado(op.texto);
-  if (typeof texto !== 'string') return texto;
+  if (typeof lido !== 'string' && 'recusa' in lido) return lido;
+  const texto = typeof lido === 'string' ? lido : lido.texto;
+  const comAviso = (r: { valor: string; cursor: number }) =>
+    typeof lido === 'string' ? r : { ...r, aviso: lido.aviso };
   const r = montar(
     m,
     bruto.slice(0, a) + texto + bruto.slice(b),
     a + texto.length,
   );
-  if (r) return r;
-  if (op.tipo === 'colar')
-    return montar(m, texto, texto.length) ?? recusa(m.naoCabe);
+  if (r) return comAviso(r);
+  if (op.tipo === 'colar') {
+    const so = montar(m, texto, texto.length);
+    return so ? comAviso(so) : recusa(m.naoCabe);
+  }
   return recusa();
 }
 
@@ -261,6 +276,141 @@ export const mascaraMva: Mascara = {
   naoCabe: null,
 };
 
+// ---------- fator do Código da casa ----------
+
+export const FRASE_VIRGULA_DECIMAL = 'Use vírgula para decimais.';
+const MAXIMO_INTEIROS_FATOR = 6;
+const MAXIMO_DECIMAIS_FATOR = 6;
+
+const UNIDADES = [
+  '',
+  'um',
+  'dois',
+  'três',
+  'quatro',
+  'cinco',
+  'seis',
+  'sete',
+  'oito',
+  'nove',
+  'dez',
+  'onze',
+  'doze',
+  'treze',
+  'catorze',
+  'quinze',
+  'dezesseis',
+  'dezessete',
+  'dezoito',
+  'dezenove',
+];
+const DEZENAS = [
+  '',
+  '',
+  'vinte',
+  'trinta',
+  'quarenta',
+  'cinquenta',
+  'sessenta',
+  'setenta',
+  'oitenta',
+  'noventa',
+];
+const CENTENAS = [
+  '',
+  'cento',
+  'duzentos',
+  'trezentos',
+  'quatrocentos',
+  'quinhentos',
+  'seiscentos',
+  'setecentos',
+  'oitocentos',
+  'novecentos',
+];
+
+/** 1 a 999 por extenso ("cem", "cento e um", "duzentos e cinquenta"). */
+function ate999(n: number): string {
+  if (n === 100) return 'cem';
+  const partes: string[] = [];
+  if (n >= 100) partes.push(CENTENAS[Math.floor(n / 100)]);
+  const r = n % 100;
+  if (r >= 20)
+    partes.push(
+      DEZENAS[Math.floor(r / 10)] + (r % 10 ? ` e ${UNIDADES[r % 10]}` : ''),
+    );
+  else if (r > 0) partes.push(UNIDADES[r]);
+  return partes.join(' e ');
+}
+
+/**
+ * Inteiro de 1 a 999.999 por extenso: "mil", "mil duzentos e cinquenta",
+ * "dois mil e quinhentos", "doze mil". null fora dessa faixa.
+ */
+export function porExtenso(n: number): string | null {
+  if (!Number.isInteger(n) || n < 1 || n > 999_999) return null;
+  if (n < 1000) return ate999(n);
+  const milhar = Math.floor(n / 1000);
+  const resto = n % 1000;
+  const mil = milhar === 1 ? 'mil' : `${ate999(milhar)} mil`;
+  if (resto === 0) return mil;
+  // "e" antes do resto só quando ele é menor que 100 ou centena redonda.
+  const e = resto < 100 || resto % 100 === 0 ? ' e ' : ' ';
+  return mil + e + ate999(resto);
+}
+
+/** Até quantas palavras o número por extenso ainda é simples de ler. */
+const PALAVRAS_SIMPLES = 4;
+
+/**
+ * Aviso do colado sem vírgula com o ponto lido como milhar: "Lido como
+ * 1.250 (mil duzentos e cinquenta). Para decimais, use vírgula."; sem o
+ * extenso quando ele passa de 4 palavras.
+ */
+export function avisoMilhar(n: number): string {
+  const extenso = porExtenso(n);
+  const simples =
+    extenso !== null && extenso.split(' ').length <= PALAVRAS_SIMPLES;
+  return `Lido como ${textoFator(n)}${simples ? ` (${extenso})` : ''}. Para decimais, use vírgula.`;
+}
+
+/**
+ * Fator: número com vírgula decimal e ponto de milhar posto pela máscara,
+ * até 999.999 e 6 casas (o que o app mostra). Ponto digitado não entra e
+ * lembra a vírgula. Colar segue a leitura do fator (`lerTextoFator`, a
+ * mesma do "Usar"): o que não se lê ou não cabe não entra, com o motivo; o
+ * ponto lido como milhar sem vírgula entra com um aviso.
+ */
+export const mascaraFator: Mascara = {
+  doValor: (c) => /^[\d,]$/.test(c),
+  digitado(texto) {
+    if (texto.includes('.')) return recusa(FRASE_VIRGULA_DECIMAL);
+    const s = texto.replace(/[^\d,]/g, '');
+    return s || recusa();
+  },
+  colado(texto) {
+    const l = lerTextoFator(texto);
+    if (!l.ok) return recusa(l.motivo);
+    const inteiro = l.inteiro.replace(/^0+(?=\d)/, '');
+    if (inteiro.length > MAXIMO_INTEIROS_FATOR)
+      return recusa('O fator vai até 999.999.');
+    if ((l.decimais ?? '').length > MAXIMO_DECIMAIS_FATOR)
+      return recusa('O fator tem no máximo 6 casas depois da vírgula.');
+    const bruto = l.decimais === null ? inteiro : `${inteiro},${l.decimais}`;
+    return l.milharSemVirgula
+      ? { texto: bruto, aviso: avisoMilhar(Number(inteiro)) }
+      : bruto;
+  },
+  ajustar: (bruto, cursor) =>
+    ajustarDecimal(bruto, cursor, MAXIMO_INTEIROS_FATOR, MAXIMO_DECIMAIS_FATOR),
+  formatar(bruto) {
+    const [int, dec] = bruto.split(',');
+    const r = int.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+    return dec === undefined ? r : `${r},${dec}`;
+  },
+  naoCabe: 'O fator vai até 999.999, com até 6 casas depois da vírgula.',
+};
+
 // ---------- dias (campo numérico) ----------
 
 /** Dias dos avisos: só dígitos, no máximo 4 (o limite é 3650). */
@@ -279,13 +429,13 @@ export const diasCabem = (valor: string) =>
  * Liga a máscara ao campo: digitar, colar e apagar passam por `aplicar`; o
  * resto (desfazer, arrastar, recortar) é refeito por `normalizar`. Depois
  * de cada mudança o campo recebe o evento `input` de sempre, para quem já
- * escuta (limpar o erro, marcar a opção). `aoRecusar` recebe a frase da
- * recusa, quando há.
+ * escuta (limpar o erro, marcar a opção). `aoFrase` recebe a frase da
+ * recusa ou o aviso do colar, quando há.
  */
 export function ligarMascara(
   campo: HTMLInputElement,
   m: Mascara,
-  aoRecusar?: (frase: string) => void,
+  aoFrase?: (frase: string) => void,
 ): void {
   let ultimo = campo.value;
   let aplicando = false;
@@ -299,7 +449,7 @@ export function ligarMascara(
   const usar = (r: Resultado) => {
     if (r === null) return;
     if ('recusa' in r) {
-      if (r.frase && aoRecusar) aoRecusar(r.frase);
+      if (r.frase && aoFrase) aoFrase(r.frase);
       return;
     }
     campo.value = r.valor;
@@ -308,6 +458,8 @@ export function ligarMascara(
     aplicando = true;
     campo.dispatchEvent(new Event('input', { bubbles: true }));
     aplicando = false;
+    // Depois do input: quem escuta o input limpa a frase de antes.
+    if (r.aviso && aoFrase) aoFrase(r.aviso);
   };
 
   campo.addEventListener('beforeinput', (e) => {

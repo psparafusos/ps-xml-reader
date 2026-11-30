@@ -261,6 +261,18 @@ describe('código da casa: decisões lembradas', () => {
     assert.equal(lerFator('-3'), null);
     assert.equal(lerFator('doze'), null);
   });
+
+  it('o fator segue a mesma leitura do colar', () => {
+    assert.equal(lerFator('1.000,5'), 1000.5);
+    assert.equal(lerFator('0.01'), 0.01);
+    assert.equal(lerFator('1.5'), 1.5);
+    assert.equal(lerFator('1,5'), 1.5);
+    assert.equal(lerFator('0.500'), 0.5);
+    assert.equal(lerFator('1234.567'), 1234.567);
+    assert.equal(lerFator('1.250'), 1250);
+    assert.equal(lerFator('1.2.3'), null);
+    assert.equal(lerFator(''), null);
+  });
 });
 
 describe('código da casa: no .psxml', () => {
