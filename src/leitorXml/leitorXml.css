@@ -158,11 +158,6 @@
     font: inherit;
   }
 
-  .leitor-xml__campo:focus-visible {
-    outline: var(--botao-foco-espessura) solid var(--botao-foco);
-    outline-offset: 0;
-  }
-
   .leitor-xml__contador {
     min-width: 9em;
     font-size: var(--fs-sm);

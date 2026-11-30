@@ -44,6 +44,20 @@
   --cartao-borda: #e2ded5;
   --cartao-raio: 12px;
   --cartao-raio-grande: 16px;
+  /* Marca grande da tela inicial sem documento (janela.css, .marca-inicio):
+     dentro do cabeçalho preto (barra de título mais faixa), a 36 px da
+     esquerda e centrada na altura dos dois. Com documento aberto, a barra
+     de título de sempre (logo de 20 px, nome e o documento). A camada fica
+     logo acima da barra de título (z-index 1100 em janela.css): a marca
+     passa um pouco da borda de baixo dela. */
+  --marca-inicio-margem: var(--bancada-margem);
+  --marca-inicio-logo: 44px;
+  --marca-inicio-espaco: var(--esp-3);
+  --marca-inicio-nome-tamanho: var(--fs-xl);
+  --marca-inicio-nome-peso: var(--peso-forte);
+  --marca-inicio-frase-tamanho: var(--fs-sm);
+  --marca-inicio-frase-cor: #bdbdbd;
+  --marca-inicio-camada: 1101;
   --pastilha-raio: 999px;
   --pastilha-escura-fundo: #2a2a2a;
   --pastilha-escura-borda: #3d3d3d;
@@ -167,6 +181,24 @@
   --botao-foco-espessura: 3px;
   --botao-foco-afastamento: 2px;
   --botao-desabilitado-opacidade: 0.45;
+  /* Foco pelo teclado, regra única do app (folha comum app.css): contorno
+     de 3 px afastado 2 px, preto sobre fundo claro e branco sobre a faixa
+     preta; por dentro onde o contêiner cortaria. Só por :focus-visible,
+     nunca no clique do mouse, e nenhum contorno nativo do navegador. */
+  --foco-cor: var(--botao-foco);
+  --foco-cor-sobre-escuro: var(--ps-branco);
+  --foco-espessura: var(--botao-foco-espessura);
+  --foco-afastamento: var(--botao-foco-afastamento);
+  --foco-afastamento-dentro: calc(-1 * var(--foco-espessura));
+  /* Campo de texto: borda clara e raio 6; no foco, borda preta e anel de
+     1 px, sem contorno. */
+  --campo-borda: #cbc5b8;
+  --campo-raio: var(--raio);
+  --campo-borda-foco: var(--ps-preto);
+  --campo-anel: 0 0 0 var(--borda) var(--campo-borda-foco);
+  /* Marca do rádio e da caixa de marcar (accent-color), nunca o azul do
+     sistema. */
+  --marca-cor: var(--ps-preto);
   /* Seletor de duas posições: a opção ativa fica preenchida com o destaque. */
   --seletor-ativo-fundo: var(--ps-preto);
   --seletor-ativo-texto: var(--ps-branco);

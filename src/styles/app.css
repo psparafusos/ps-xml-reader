@@ -29,6 +29,69 @@ ul {
   margin: 0;
 }
 
+/* ---------- foco e seleção (regra única; tokens em tokens.css) ---------- */
+
+/* Uma marca só por controle. Nenhum contorno nativo do navegador: :focus
+   tira o contorno de todos; :focus-visible (só o teclado, nunca o clique do
+   mouse) põe o do app. Regra de uma tela só muda o afastamento (por dentro,
+   --foco-afastamento-dentro, onde o contêiner cortaria) ou a cor (branco
+   sobre a faixa preta), nunca volta a usar :focus para desenhar contorno. */
+@media screen {
+  :focus {
+    outline: none;
+  }
+
+  :focus-visible {
+    outline: var(--foco-espessura) solid var(--foco-cor);
+    outline-offset: var(--foco-afastamento);
+  }
+
+  /* Campo de texto: nunca contorno (o campo casa :focus-visible também no
+     clique); no foco, borda preta e anel de 1 px. A especificidade (0,2,1)
+     passa por cima das regras de uma classe só com :focus ou
+     :focus-visible. Campo inválido mantém a borda vermelha. */
+  :is(
+    input:not(
+      [type='checkbox'],
+      [type='radio'],
+      [type='range'],
+      [type='button'],
+      [type='submit'],
+      [type='reset'],
+      [type='file'],
+      [type='color'],
+      [type='image']
+    ),
+    textarea
+  ):focus {
+    outline: none;
+    box-shadow: var(--campo-anel);
+  }
+
+  :is(
+    input:not(
+      [type='checkbox'],
+      [type='radio'],
+      [type='range'],
+      [type='button'],
+      [type='submit'],
+      [type='reset'],
+      [type='file'],
+      [type='color'],
+      [type='image'],
+      [aria-invalid='true']
+    ),
+    textarea:not([aria-invalid='true'])
+  ):focus {
+    border-color: var(--campo-borda-foco);
+  }
+
+  /* Rádio e caixa de marcar: a marca do app, nunca o azul do sistema. */
+  :where(input[type='radio'], input[type='checkbox']) {
+    accent-color: var(--marca-cor);
+  }
+}
+
 /* ---------- seleção de texto (só na tela) ---------- */
 
 /* Interface não seleciona: barra, cabeças de janela, abas, botões, rótulos,
@@ -354,10 +417,14 @@ ul {
   cursor: pointer;
 }
 
-.perfil-rapido__opcao:hover,
-.perfil-rapido__opcao:focus-visible {
-  outline: none;
+.perfil-rapido__opcao:hover {
   background: var(--botao-sec-fundo-hover);
+}
+
+/* Foco pelo teclado: o contorno do app, por dentro (o menu corta o que
+   passa da borda). O fundo fica só para o mouse em cima. */
+.perfil-rapido__opcao:focus-visible {
+  outline-offset: var(--foco-afastamento-dentro);
 }
 
 .perfil-rapido__opcao[aria-checked='true'] {
@@ -1249,10 +1316,12 @@ ul {
   cursor: pointer;
 }
 
-.ordenar__opcao:hover,
-.ordenar__opcao:focus-visible {
-  outline: none;
+.ordenar__opcao:hover {
   background: var(--botao-sec-fundo-hover);
+}
+
+.ordenar__opcao:focus-visible {
+  outline-offset: var(--foco-afastamento-dentro);
 }
 
 .ordenar__opcao[aria-checked='true'] {
@@ -2076,6 +2145,11 @@ ul {
   padding-bottom: var(--esp-1);
 }
 
+/* A área que rola pega o foco pelo Tab (Chromium): contorno por dentro. */
+.previa:focus-visible {
+  outline-offset: var(--foco-afastamento-dentro);
+}
+
 /* O fade vai no conteúdo (largo como a tabela), e não na área que rola,
    para a barra de rolagem continuar visível. */
 .previa__conteudo {
@@ -2763,7 +2837,7 @@ ul {
 }
 
 .perfil-ativo .perfil-ativo__trocar:focus-visible {
-  outline-color: var(--cor-destaque);
+  outline-color: var(--foco-cor-sobre-escuro);
 }
 
 .perfil-ativo__textos {
@@ -3328,7 +3402,6 @@ ul {
 }
 
 .st__select:focus-visible,
-.st__tabela input:focus-visible,
 .st__desfazer:focus-visible {
   outline: var(--botao-foco-espessura) solid var(--botao-foco);
   outline-offset: var(--botao-foco-afastamento);
@@ -4062,8 +4135,8 @@ ul {
 }
 
 .st__dica-alvo:focus-visible {
-  outline: 2px solid var(--ps-preto);
-  outline-offset: 2px;
+  outline: var(--foco-espessura) solid var(--foco-cor);
+  outline-offset: var(--foco-afastamento);
   border-radius: 2px;
 }
 

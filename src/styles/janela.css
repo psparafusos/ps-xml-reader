@@ -580,6 +580,98 @@
     border-bottom: var(--linha-barra-nota) solid var(--ps-amarelo);
   }
 
+  /* ---------- marca grande da tela inicial ---------- */
+
+  /* Só na tela inicial sem documento (o #vazio à mostra): a barra de título
+     fica sem logo e sem texto e, com a faixa, vira um cabeçalho preto só,
+     com a marca grande. A barra continua arrastável (só fica invisível o que
+     está nela). Na tela de boas-vindas, que abre por cima da inicial, a
+     barra de título continua como em qualquer outra tela. Por CSS e não pelo
+     renderer: troca no mesmo quadro em que o #vazio aparece ou some. */
+  body:has(#vazio:not([hidden])):not(:has(.boas-vindas[open]))
+    .titulo-janela__logo,
+  body:has(#vazio:not([hidden])):not(:has(.boas-vindas[open]))
+    .titulo-janela__textos {
+    visibility: hidden;
+  }
+
+  body:has(.boas-vindas[open]) .marca-inicio {
+    visibility: hidden;
+  }
+
+  .inicio__faixa {
+    padding-left: var(--marca-inicio-margem);
+  }
+
+  /* Sobe a altura da barra de título (margem negativa) e estica até o pé da
+     faixa: o centro fica no meio do cabeçalho inteiro, e a faixa não cresce.
+     Fica acima da barra de título, sem app-region: a barra continua
+     arrastável por inteiro, e a marca não recebe clique. Pode encolher: em
+     janela estreita some primeiro a frase e depois o nome ganha reticências,
+     sem chegar no botão de perfil. */
+  .marca-inicio {
+    position: relative;
+    z-index: var(--marca-inicio-camada);
+    display: flex;
+    flex: 0 1 auto;
+    align-items: center;
+    align-self: stretch;
+    gap: var(--marca-inicio-espaco);
+    min-width: 0;
+    margin-top: calc(-1 * var(--altura-titulo));
+    margin-right: auto;
+    color: var(--ps-branco);
+    pointer-events: none;
+    user-select: none;
+  }
+
+  .marca-inicio__logo {
+    flex: none;
+    width: var(--marca-inicio-logo);
+    height: var(--marca-inicio-logo);
+    object-fit: contain;
+  }
+
+  .marca-inicio__textos {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  .marca-inicio__nome {
+    overflow: hidden;
+    font-size: var(--marca-inicio-nome-tamanho);
+    font-weight: var(--marca-inicio-nome-peso);
+    line-height: var(--altura-linha-titulo);
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  /* A frase some inteira quando não cabe (nunca cortada no meio): a linha
+     tem a altura de uma linha de texto e quebra; o marcador vazio do começo
+     segura a primeira linha, e a frase que não cabe desce para a segunda,
+     escondida. */
+  .marca-inicio__linha-frase {
+    display: flex;
+    flex-wrap: wrap;
+    height: calc(var(--marca-inicio-frase-tamanho) * var(--altura-linha));
+    overflow: hidden;
+  }
+
+  .marca-inicio__linha-frase::before {
+    content: '';
+    width: 0;
+    height: 100%;
+  }
+
+  .marca-inicio__frase {
+    flex: none;
+    color: var(--marca-inicio-frase-cor);
+    font-size: var(--marca-inicio-frase-tamanho);
+    line-height: var(--altura-linha);
+    white-space: nowrap;
+  }
+
   /* Salvando em, embaixo do Abrir arquivo: o caminho completo e Trocar. */
   .inicio__destino {
     display: flex;

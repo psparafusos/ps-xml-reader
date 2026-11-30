@@ -20,7 +20,11 @@
     flex: 1;
     min-height: 0;
     display: grid;
-    grid-template-columns: var(--largura-abas-config) minmax(0, 1fr);
+    /* O menu nunca fica mais estreito que o rótulo mais longo em negrito
+       (cada item reserva essa largura, logo abaixo). */
+    grid-template-columns:
+      minmax(var(--largura-abas-config), max-content)
+      minmax(0, 1fr);
   }
 
   .config__abas {
@@ -45,7 +49,27 @@
     font: inherit;
     font-size: var(--fs-md);
     text-align: left;
+    white-space: nowrap;
     cursor: pointer;
+  }
+
+  /* O negrito do item escolhido não muda a largura nem a altura: o rótulo
+     reserva, numa linha invisível de altura zero, a largura dele em negrito
+     (data-rotulo, posto em configuracoes.ts). O texto alternativo vazio
+     ("/ ''") deixa o leitor de tela fora da cópia. */
+  .config__aba > span {
+    display: inline-flex;
+    flex-direction: column;
+  }
+
+  .config__aba > span::after {
+    content: attr(data-rotulo) / '';
+    height: 0;
+    overflow: hidden;
+    visibility: hidden;
+    font-weight: var(--peso-forte);
+    pointer-events: none;
+    user-select: none;
   }
 
   .config__aba:hover {
@@ -59,9 +83,10 @@
     font-weight: var(--peso-forte);
   }
 
+  /* Por dentro: a lateral da lista de abas cortava o contorno por fora. */
   .config__aba:focus-visible {
-    outline: var(--botao-foco-espessura) solid var(--ps-preto);
-    outline-offset: 1px;
+    outline: var(--foco-espessura) solid var(--foco-cor);
+    outline-offset: var(--foco-afastamento-dentro);
   }
 
   .config__conteudo {
@@ -302,8 +327,8 @@
   }
 
   .config__filtro:focus-visible {
-    outline: var(--botao-foco-espessura) solid var(--ps-preto);
-    outline-offset: 1px;
+    outline: var(--foco-espessura) solid var(--foco-cor);
+    outline-offset: var(--foco-afastamento);
   }
 
   .config__filtro-qtd {

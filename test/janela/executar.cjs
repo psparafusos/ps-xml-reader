@@ -1082,12 +1082,16 @@ async function principal() {
   const textoTitulo = `[...document.querySelectorAll('#titulo-janela-textos > :not(.titulo-janela__sep)')].map((e) => e.textContent)`;
 
   await caso(
-    'Barra de título própria: PS Reader na tela inicial; emitente, número e arquivo na nota',
+    'Barra de título própria: vazia na tela inicial (a marca grande fica no cabeçalho); emitente, número e arquivo na nota',
     async () => {
-      const inicial = await avaliar(textoTitulo);
+      const inicial = await avaliar(`(() => ({
+        vista: document.getElementById('titulo-janela-textos').checkVisibility({ visibilityProperty: true }),
+        marca: [...document.querySelectorAll('#marca-inicio .marca-inicio__nome, #marca-inicio .marca-inicio__frase')].map((e) => e.textContent),
+      }))()`);
       confere(
-        inicial.join('|') === 'PS Reader|Conferência de notas fiscais',
-        `tela inicial: ${inicial.join(' | ')}`,
+        !inicial.vista &&
+          inicial.marca.join('|') === 'PS Reader|Conferência de notas fiscais',
+        `tela inicial: ${JSON.stringify(inicial)}`,
       );
       const barraTitulo = await avaliar(`(() => {
         const t = document.getElementById('titulo-janela');
@@ -2731,6 +2735,7 @@ async function principal() {
   // pelo centro, barras de rolagem, fundo em 50% e o cartão de destino
   // (outra empresa e emitida pela loja, t22 e t23) (zoomRolagem.cjs).
   await casosZoomRolagem(contexto);
+  await require('./marcaInicio.cjs').casosMarcaInicio(contexto);
 
   // Janela na largura mínima (680): não aceita menos, e as telas cabem.
   // Depois da ferramenta ST, que já carregou a planilha inventada.
@@ -2753,6 +2758,7 @@ async function principal() {
   // contador do painel, .psxml e decisões lembradas. Antes do cadastro.cjs:
   // responde a pergunta do primeiro cadastro e tira o cadastro no fim.
   await casosCodigoCasa(contexto);
+  await require('./focoCasa.cjs').casosFocoCasa(contexto);
 
   // Cadastro do sistema de gestão na aba Documentos de referência
   // (cadastro.cjs): carregar, recusar sem trocar o carregado, remover.

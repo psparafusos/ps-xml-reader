@@ -81,6 +81,31 @@ de commit (`git log`).
   alíquota interestadual. Confirme com a sua contabilidade."
 - A regra "com ST, a entrada é 1403/2403 mesmo sem retenção" continua o
   padrão, com o texto "confirme com a sua contabilidade".
+- **Marca grande na tela inicial**: sem documento aberto, a logo e o nome
+  ficam maiores e mais abaixo, dentro do cabeçalho preto (logo de 44 px,
+  "PS Reader" e "Conferência de notas fiscais" embaixo), e a barra de
+  título fica sem logo e sem texto. Com documento aberto, a barra de título
+  continua como antes. A janela continua arrastável pelo alto, e em janela
+  estreita a frase some antes de o nome encurtar.
+
+### Corrigido
+
+- Foco pelo teclado igual no app inteiro: contorno preto de 3 px afastado
+  2 px (branco sobre a faixa preta), só pelo Tab, nunca no clique do mouse.
+  Nenhum controle mostra mais o contorno azul do navegador (rádio, caixa de
+  marcar, prévia do Editar colunas).
+- Campos de texto no foco mostram só a borda preta e um anel fino, sem o
+  contorno junto (busca do leitor de XML, do Formato original e da
+  ferramenta ST, e a caixa de anotação da Conferência).
+- Configurações: o contorno de foco do menu não é mais cortado pela lateral.
+- Configurações: o item escolhido do menu não muda mais de tamanho;
+  "Documentos de referência" não quebra mais em duas linhas nem empurra os
+  outros itens.
+- Itens dos menus (troca de perfil do Editar colunas, seletores da ferramenta
+  ST e ordenar coluna) mostram o foco pelo teclado com o mesmo contorno, e
+  não mais só com o fundo.
+- Rádios do quadro do Código da casa e da ferramenta ST na cor do app, e não
+  mais no azul do sistema.
 
 ## Versão 1.2.13
 

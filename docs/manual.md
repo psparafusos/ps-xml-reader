@@ -82,11 +82,14 @@ motivo ("Informe a UF da empresa..."), com o atalho para as Configurações.
 
 ### Tela inicial
 
-- **Barra de título própria** (36 px, preta): a logo, **PS Reader** e
-  "Conferência de notas fiscais". É arrastável, o duplo clique maximiza e os
-  botões de minimizar, maximizar e fechar são os do Windows.
-- **Barra preta**, na mesma altura da barra da nota, só com o **botão de
-  perfil** à direita (ver Botão de perfil).
+- **Cabeçalho preto**: a barra de título própria (36 px) e a barra preta
+  embaixo dela formam um cabeçalho só, com a **marca do app** à esquerda
+  (logo, **PS Reader** e "Conferência de notas fiscais") e o **botão de
+  perfil** à direita (ver Botão de perfil). A barra de título fica sem logo
+  e sem texto nesta tela, mas continua arrastável, o duplo clique maximiza
+  e os botões de minimizar, maximizar e fechar são os do Windows. Em janela
+  estreita, a frase some primeiro e, se ainda faltar espaço, o nome encurta
+  com reticências; a marca nunca passa por cima do botão de perfil.
 - **Zona de soltar**, com **Abrir arquivo** e, embaixo, a **pasta de
   destino**: "Salvando em", o caminho completo e **Trocar**.
 - **Documentos de referência**: um item por arquivo que o app usa (planilha
@@ -557,6 +560,11 @@ O atalho aparece no texto de ajuda do botão. Se o botão não está na tela ou 
 desabilitado (por exemplo Ctrl+S na tela inicial, ou durante um salvamento), o
 atalho não faz nada. Na anotação, Ctrl+C, Ctrl+V e Ctrl+X seguem normais.
 
+Pelo teclado, a tecla Tab passa de um controle para o outro, e o controle
+com o foco ganha um contorno preto (branco sobre a faixa preta). Nos campos
+de texto o foco aparece como borda preta. Com o mouse o contorno não
+aparece.
+
 ### Zoom e rolagem
 
 O zoom vale só na área do documento (Conferência e Documento), não na barra
@@ -589,7 +597,9 @@ clique maximiza; minimizar, maximizar e fechar são os do Windows): a logo, o
 emitente em negrito, "NF-e nº X série Y" e o nome do arquivo, separados por
 um traço vertical discreto (na cópia editada, também "Cópia editada, sem
 validade fiscal"). O título da janela na barra de tarefas e no Alt+Tab
-continua o mesmo.
+continua o mesmo. Na tela inicial, sem documento, a barra de título fica
+vazia e a marca do app aparece maior, no cabeçalho preto (ver Tela
+inicial).
 
 Abaixo, a **barra preta** com filete amarelo: à esquerda, o que troca a
 vista; à direita, **Início** e **Abrir outro XML**, **Imprimir** e
