@@ -474,6 +474,111 @@ async function casosInspecaoEtapa2(ctx) {
       );
     },
   );
+
+  // ---------- janelas sobrepostas ----------
+
+  /** O X da janela de cima: no canto da cabeça, 32 px, aria-label Fechar. */
+  const xDaJanela = (sel) =>
+    avaliar(`(() => {
+      const d = document.querySelector(${JSON.stringify(sel)});
+      const x = d?.querySelector(':scope > header > .painel__fechar, :scope > .caixa-dialogo__cabeca > .painel__fechar');
+      if (!x) return null;
+      const c = x.parentElement.getBoundingClientRect();
+      const r = x.getBoundingClientRect();
+      const t = d.querySelector('.caixa-dialogo__titulo')?.getBoundingClientRect();
+      return {
+        rotulo: x.getAttribute('aria-label'),
+        w: Math.round(r.width),
+        h: Math.round(r.height),
+        canto: Math.round(c.right - r.right),
+        cima: Math.round(r.top - c.top),
+        sobreTitulo: !!t && t.right > r.left,
+      };
+    })()`);
+
+  await caso(
+    'Etapa 2, A10: caixa de pergunta com o X de 32 px no canto da cabeça, que fecha como o Esc',
+    async () => {
+      await abrirNota(arquivoNota);
+      // "Lado a lado" apagado com uma folha só: a pergunta com OK.
+      await avaliar(
+        `document.querySelector('.leitura__ladrilho[aria-disabled="true"]').click(); true`,
+      );
+      await aguardar(`!!document.querySelector('dialog.caixa-dialogo[open]')`);
+      const x = await xDaJanela('dialog.caixa-dialogo[open]');
+      confere(
+        x &&
+          x.rotulo === 'Fechar' &&
+          x.w === 32 &&
+          x.h === 32 &&
+          x.canto <= 16 &&
+          x.cima <= 16 &&
+          !x.sobreTitulo,
+        `X da caixa: ${JSON.stringify(x)}`,
+      );
+      await capturar('etapa2-A10-caixa-x-1366.png');
+      await emTamanho(680, 560, 1.25, () =>
+        capturar('etapa2-A10-caixa-x-680-125.png'),
+      );
+      await avaliar(
+        `document.querySelector('dialog.caixa-dialogo[open] .painel__fechar').click(); true`,
+      );
+      await aguardar(
+        `!document.querySelector('dialog.caixa-dialogo[open]')`,
+        5000,
+        'o X não fechou a caixa',
+      );
+      // Salvar cópia: o X cancela (nada é gravado).
+      await avaliar(`document.getElementById('btn-salvar-mais').click(); true`);
+      await aguardar(`!document.getElementById('menu-salvar').hidden`);
+      await avaliar(
+        `document.getElementById('btn-salvar-copia').click(); true`,
+      );
+      await aguardar(
+        `!!document.querySelector('dialog.caixa-dialogo[open] .caixa-dialogo__campo')`,
+      );
+      confere(
+        await xDaJanela('dialog.caixa-dialogo[open]'),
+        'Salvar cópia sem o X',
+      );
+      await avaliar(
+        `document.querySelector('dialog.caixa-dialogo[open] .painel__fechar').click(); true`,
+      );
+      await aguardar(
+        `!document.querySelector('dialog.caixa-dialogo[open]')`,
+        5000,
+        'o X não fechou o Salvar cópia',
+      );
+    },
+  );
+
+  await caso(
+    'Etapa 2, A11: linha amarela de 4 px na cabeça das janelas sobrepostas e das caixas de pergunta',
+    async () => {
+      await abrirNota(arquivoNota);
+      await avaliar(
+        `document.querySelector('.leitura__ladrilho[aria-disabled="true"]').click(); true`,
+      );
+      await aguardar(`!!document.querySelector('dialog.caixa-dialogo[open]')`);
+      const caixa = await avaliar(
+        `getComputedStyle(document.querySelector('dialog.caixa-dialogo[open] .caixa-dialogo__cabeca')).borderBottomWidth`,
+      );
+      await fecharDialogos();
+      await abrirConfiguracoes('geral');
+      const painel = await avaliar(
+        `getComputedStyle(document.querySelector('dialog.painel--config .painel__cabecalho')).borderBottomWidth`,
+      );
+      await capturar('etapa2-A11-configuracoes-1366.png');
+      await fecharDialogos();
+      const token = await avaliar(
+        `getComputedStyle(document.documentElement).getPropertyValue('--bancada-faixa-linha').trim()`,
+      );
+      confere(
+        caixa === '4px' && painel === '4px' && token === '4px',
+        `linha amarela: caixa ${caixa}, painel ${painel}, token ${token}`,
+      );
+    },
+  );
 }
 
 module.exports = { casosInspecaoEtapa2 };

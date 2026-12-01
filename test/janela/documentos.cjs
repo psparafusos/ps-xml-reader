@@ -312,7 +312,7 @@ async function casosDocumentos(c) {
             `diálogo: ${JSON.stringify(dialogo)}`,
           );
           await avaliar(
-            `document.querySelector('dialog[open] button')?.click()`,
+            `document.querySelector('dialog[open] .caixa-dialogo__botoes button')?.click()`,
           );
         }
         // Capturas em 1366 e 1920 (só com PS_JANELA_CAPTURAS).

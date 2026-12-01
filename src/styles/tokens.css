@@ -37,7 +37,7 @@
   --bancada-fundo: #f3f1ec;
   --bancada-faixa: var(--ps-preto);
   --bancada-faixa-altura: 72px;
-  --bancada-faixa-linha: 5px;
+  --bancada-faixa-linha: var(--borda-destaque);
   --bancada-grade-espaco: 28px;
   --bancada-margem: 36px;
   --cartao-fundo: var(--ps-branco);

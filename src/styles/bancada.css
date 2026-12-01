@@ -949,7 +949,15 @@
   }
 
   .caixa-dialogo__cabeca {
+    position: relative;
     padding: var(--esp-4) var(--esp-5);
+  }
+
+  /* X no canto (dialogos.ts): o título não passa por baixo dele. */
+  .caixa-dialogo__cabeca:has(> .painel__fechar) {
+    padding-right: calc(
+      var(--esp-5) + var(--tamanho-fechar-painel) + var(--esp-2)
+    );
   }
 
   .caixa-dialogo__titulo {

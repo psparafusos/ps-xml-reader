@@ -1590,7 +1590,7 @@ async function principal() {
       );
       const d = await avaliar(`(() => {
         const d = document.querySelector('dialog[open]');
-        return { titulo: d.querySelector('.caixa-dialogo__titulo')?.textContent, texto: d.innerText, botoes: [...d.querySelectorAll('button')].map((b) => b.textContent.trim()) };
+        return { titulo: d.querySelector('.caixa-dialogo__titulo')?.textContent, texto: d.innerText, botoes: [...d.querySelectorAll('.caixa-dialogo__botoes button')].map((b) => b.textContent.trim()) };
       })()`);
       confere(
         d.titulo === 'Lado a lado indisponível' &&
@@ -1653,7 +1653,7 @@ async function principal() {
       );
       const d = await avaliar(`(() => {
         const d = document.querySelector('dialog[open]');
-        return { titulo: d.querySelector('.caixa-dialogo__titulo')?.textContent, botoes: [...d.querySelectorAll('button')].map((b) => b.textContent.trim()) };
+        return { titulo: d.querySelector('.caixa-dialogo__titulo')?.textContent, botoes: [...d.querySelectorAll('.caixa-dialogo__botoes button')].map((b) => b.textContent.trim()) };
       })()`);
       confere(
         d.titulo === 'PSXML indisponível' && d.botoes.join() === 'OK',
@@ -2483,7 +2483,7 @@ async function principal() {
         return {
           titulo: d.querySelector('.caixa-dialogo__titulo')?.textContent,
           texto: d.querySelector('.caixa-dialogo__texto')?.textContent,
-          botoes: [...d.querySelectorAll('button')].map((b) => b.textContent.trim()),
+          botoes: [...d.querySelectorAll('.caixa-dialogo__botoes button')].map((b) => b.textContent.trim()),
           foco: document.activeElement?.textContent?.trim(),
         };
       })()`);

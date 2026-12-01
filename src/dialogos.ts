@@ -2,7 +2,7 @@
 // pergunta com botões e o pedido de nome do Salvar cópia. Esc e o fundo
 // escuro equivalem a Cancelar.
 
-import { botao, el } from './dom';
+import { botao, botaoFecharPainel, el } from './dom';
 
 export interface BotaoDialogo<T extends string> {
   rotulo: string;
@@ -16,7 +16,8 @@ export interface BotaoDialogo<T extends string> {
 /**
  * Caixa modal com título e texto. `fim(valor)` fecha, tira do DOM e entrega a
  * resposta na hora (sem esperar o evento close do <dialog>, que o Chromium
- * pode atrasar numa janela coberta por outras). Esc vale `aoCancelar`.
+ * pode atrasar numa janela coberta por outras). Esc e o X do canto valem
+ * `aoCancelar`.
  */
 export function novaCaixa<T>(
   titulo: string,
@@ -37,10 +38,13 @@ export function novaCaixa<T>(
     'caixa-dialogo__corpo',
     el('p', 'caixa-dialogo__texto', texto),
   );
+  // X no canto da cabeça, como em toda janela por cima (faz o mesmo que o
+  // Esc: vale `aoCancelar`).
+  const fechar = botaoFecharPainel(() => fim(aoCancelar));
   const d = el(
     'dialog',
     'caixa-dialogo',
-    el('header', 'caixa-dialogo__cabeca', t),
+    el('header', 'caixa-dialogo__cabeca', t, fechar),
     corpo,
   );
   d.setAttribute('aria-labelledby', t.id);
