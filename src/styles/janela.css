@@ -893,11 +893,13 @@
 
   /* ---------- barra da nota em janela estreita ---------- */
 
-  /* Abaixo de 1024 (janela encaixada na metade da tela, por exemplo), a
+  /* Abaixo de 1152 (janela encaixada na metade da tela, por exemplo), a
      barra fica numa linha só: as ações não descem, e o nome do perfil
      encolhe, com reticências, se faltar lugar (o nome inteiro está no menu
-     do perfil e no leitor de tela). */
-  @media (max-width: 1023px) {
+     do perfil e no leitor de tela). O limite cobre o nome mais longo que o
+     botão mostra (180 px): com ele, as ações só cabem numa linha a partir
+     de uns 1104 px; antes do limite, desciam para uma segunda linha. */
+  @media (max-width: 1151px) {
     .barra,
     .barra__acoes {
       flex-wrap: nowrap;

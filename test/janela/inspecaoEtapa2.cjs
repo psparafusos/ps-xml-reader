@@ -983,6 +983,106 @@ async function casosInspecaoEtapa2(ctx) {
       confere(achados.length === 0, `fora da escala: ${achados.join(' | ')}`);
     },
   );
+
+  // ---------- barra com documento aberto entre 1024 e 1100 ----------
+
+  /** Barra da nota: uma linha só, nada sobreposto, nada fora da janela. */
+  const medirBarra = () =>
+    avaliar(`(() => {
+      const barra = document.getElementById('barra').getBoundingClientRect();
+      const ids = ['btn-aba-psxml', 'btn-aba-xml', 'btn-inicio', 'btn-abrir-outro', 'btn-imprimir', 'btn-salvar', 'btn-salvar-mais', 'btn-perfil'];
+      const pecas = ids.map((id) => {
+        const e = document.getElementById(id);
+        const r = e.getBoundingClientRect();
+        // Linhas do texto: cada pedaço de texto do botão numa linha só.
+        const linhas = Math.max(0, ...[...e.querySelectorAll('span')].filter((x) => x.textContent.trim() && x.getClientRects().length).map((x) => x.getClientRects().length));
+        return { id, l: r.left, r: r.right, t: r.top, b: r.bottom, h: Math.round(r.height), linhas };
+      });
+      const sobre = [];
+      for (let i = 0; i < pecas.length; i++)
+        for (let j = i + 1; j < pecas.length; j++) {
+          const a = pecas[i], b = pecas[j];
+          const w = Math.min(a.r, b.r) - Math.max(a.l, b.l);
+          const h = Math.min(a.b, b.b) - Math.max(a.t, b.t);
+          if (w > 0.5 && h > 0.5) sobre.push(a.id + ' x ' + b.id + ' (' + Math.round(w) + ' px)');
+        }
+      const nome = document.getElementById('perfil-nome');
+      const botaoPerfil = document.getElementById('btn-perfil').getBoundingClientRect();
+      const n = nome.getBoundingClientRect();
+      return {
+        largura: innerWidth,
+        barra: Math.round(barra.height),
+        sobre,
+        fora: pecas.filter((p) => p.l < -0.5 || p.r > innerWidth + 0.5).map((p) => p.id + ' ' + Math.round(p.l) + '..' + Math.round(p.r)),
+        quebra: pecas.filter((p) => p.linhas > 1).map((p) => p.id + ' ' + p.linhas + ' linhas'),
+        botoes: pecas.filter((p) => !p.id.startsWith('btn-aba')).map((p) => p.id + ' ' + p.h),
+        nome: { linhas: nome.getClientRects().length, dentro: n.left >= botaoPerfil.left - 0.5 && n.right <= botaoPerfil.right + 0.5, reticencias: nome.scrollWidth > nome.clientWidth },
+      };
+    })()`);
+
+  await caso(
+    'Etapa 2, barra da nota com documento aberto em 1024, 1060 e 1100 px de largura útil, a 100% e a 125%: uma linha só, nada sobreposto, nada quebrando linha e nada fora da janela, com o nome do perfil curto e longo',
+    async () => {
+      await abrirNota(arquivoNota);
+      const pasta = process.env.PS_JANELA_CAPTURAS;
+      const problemas = [];
+      for (const z of [1, 1.25])
+        for (const w of [1024, 1060, 1100])
+          for (const longo of [false, true])
+            await emTamanho(w, 768, z, async () => {
+              const original = await avaliar(
+                `document.getElementById('perfil-nome').textContent`,
+              );
+              // Nome longo inventado (o maior que o botão mostra é 180 px).
+              if (longo)
+                await avaliar(
+                  `document.getElementById('perfil-nome').textContent = 'Recebimento e Conferência da Loja'; true`,
+                );
+              await quadros();
+              const m = await medirBarra();
+              const onde = `${w} px a ${z * 100}%${longo ? ', nome longo' : ''}`;
+              if (m.barra !== 76)
+                problemas.push(`${onde}: barra com ${m.barra} px`);
+              if (m.sobre.length)
+                problemas.push(`${onde}: sobrepostos ${m.sobre.join(', ')}`);
+              if (m.fora.length)
+                problemas.push(`${onde}: fora da janela ${m.fora.join(', ')}`);
+              if (m.quebra.length)
+                problemas.push(`${onde}: quebra ${m.quebra.join(', ')}`);
+              if (m.botoes.some((b) => !b.endsWith(' 38')))
+                problemas.push(`${onde}: botões ${m.botoes.join(', ')}`);
+              if (m.nome.linhas !== 1 || !m.nome.dentro)
+                problemas.push(
+                  `${onde}: nome do perfil ${JSON.stringify(m.nome)}`,
+                );
+              if (pasta) {
+                janela().webContents.invalidate();
+                await espera(250);
+                const img = await janela().webContents.capturePage(
+                  {
+                    x: 0,
+                    y: 0,
+                    width: Math.round(w * z),
+                    height: Math.round(124 * z),
+                  },
+                  { stayHidden: true },
+                );
+                fs.writeFileSync(
+                  path.join(
+                    pasta,
+                    `etapa2-barra-${w}-${z * 100}${longo ? '-nome-longo' : ''}.png`,
+                  ),
+                  img.toPNG(),
+                );
+              }
+              if (longo)
+                await avaliar(
+                  `document.getElementById('perfil-nome').textContent = ${JSON.stringify(original)}; true`,
+                );
+            });
+      confere(problemas.length === 0, problemas.join(' | '));
+    },
+  );
 }
 
 module.exports = { casosInspecaoEtapa2 };
