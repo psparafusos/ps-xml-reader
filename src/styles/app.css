@@ -1810,7 +1810,7 @@ ul {
 
 .painel__fechar:active {
   border-color: currentColor;
-  background: color-mix(in srgb, currentColor 20%%, transparent);
+  background: color-mix(in srgb, currentColor 20%, transparent);
 }
 
 .painel__fechar:focus-visible {
