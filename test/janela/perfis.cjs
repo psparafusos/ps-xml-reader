@@ -169,7 +169,7 @@ async function casosPerfis(ctx) {
         texto: d.querySelector('.caixa-dialogo__texto').textContent,
         caminho: caminho ? caminho.textContent : null,
         selecao: caminho ? getComputedStyle(caminho).userSelect : null,
-        botoes: [...d.querySelectorAll('button')].map((b) => b.textContent.trim()),
+        botoes: [...d.querySelectorAll('.caixa-dialogo__botoes button')].map((b) => b.textContent.trim()),
         foco: document.activeElement?.textContent.trim() ?? '',
       };
     })()`);

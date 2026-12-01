@@ -331,7 +331,7 @@ const roteiros = {
         caixas: d.map((x) => x.querySelector('.caixa-dialogo__titulo')?.textContent),
         texto: d[d.length - 1].querySelector('.caixa-dialogo__texto').textContent,
         dados: d[d.length - 1].querySelector('.rascunhos__nota').innerText.replace(/\\s+/g, ' ').trim(),
-        botoes: [...d[d.length - 1].querySelectorAll('button')].map((b) => b.textContent.trim()),
+        botoes: [...d[d.length - 1].querySelectorAll('.caixa-dialogo__botoes button')].map((b) => b.textContent.trim()),
         notaVisivel: !document.getElementById('nota').hidden || !document.getElementById('danfe').hidden,
       };
     })()`);
