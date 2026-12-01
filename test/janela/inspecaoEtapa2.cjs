@@ -612,6 +612,20 @@ async function casosInspecaoEtapa2(ctx) {
             ),
           )
           .catch(() => null);
+        // A coluna Código da casa no perfil (como o teste do painel faz).
+        {
+          const colunas = perfisAntes.colunas.filter(
+            (c) => c.id !== 'codigoCasa',
+          );
+          const i = colunas.findIndex((c) => c.id === 'descricao');
+          colunas.splice(i + 1, 0, { id: 'codigoCasa', visivel: true });
+          const g = await avaliar(
+            `window.psApi.gravarConfigConferencia(${JSON.stringify({ ...perfisAntes, colunas })})`,
+          );
+          confere(g.status === 'ok', `perfil: ${JSON.stringify(g)}`);
+          wc().send('perfis-mudou', g.estado);
+          await espera(300);
+        }
         await abrirNota(notaImp);
         await irParaConferencia();
         // Quadro do Código da casa: o X no canto.
@@ -824,6 +838,10 @@ async function casosInspecaoEtapa2(ctx) {
           await avaliar(
             `window.scrollTo(0, 0); document.activeElement?.blur(); true`,
           );
+          // O Tab só precisa rolar se algum controle está abaixo da dobra.
+          const abaixo = await avaliar(
+            `[...document.querySelectorAll('#vazio button, #vazio a[href]')].some((e) => e.getClientRects().length && e.getBoundingClientRect().bottom > innerHeight)`,
+          );
           let rolouPeloTab = false;
           for (const [mods, n] of [
             [undefined, 25],
@@ -841,13 +859,128 @@ async function casosInspecaoEtapa2(ctx) {
                   `${onde}: foco por baixo da faixa: ${JSON.stringify(c.foco)} (pé da faixa em ${c.fundoFaixa})`,
                 );
             }
-          confere(rolouPeloTab, `${onde}: o Tab não rolou a página`);
+          confere(rolouPeloTab || !abaixo, `${onde}: o Tab não rolou a página`);
           if (w === 1366 && z === 1.25)
             await capturar('etapa2-B2-inicio-rolada-tab-1366-125.png');
           await avaliar(
             `window.scrollTo(0, 0); document.activeElement?.blur(); true`,
           );
         });
+    },
+  );
+
+  // ---------- fontes e menu ----------
+
+  /** Valor calculado de um token (cor ou sombra) num elemento de sonda. */
+  const token = (prop, nome) =>
+    avaliar(`(() => {
+      const i = document.createElement('i');
+      i.style.${prop} = 'var(${nome})';
+      document.body.append(i);
+      const v = getComputedStyle(i)[${JSON.stringify(prop)}];
+      i.remove();
+      return v;
+    })()`);
+
+  await caso(
+    'Etapa 2, A14: menu do Salvar e do perfil no modelo do menu suspenso (borda clara, raio 12, sombra do cartão, 14 px) e o perfil escolhido marcado na cor do ok',
+    async () => {
+      await abrirNota(arquivoNota);
+      await avaliar(`document.getElementById('btn-perfil').click(); true`);
+      await aguardar(`!document.getElementById('menu-perfil').hidden`);
+      const sombra = await token('boxShadow', '--sombra-cartao');
+      const borda = await token('color', '--cartao-borda');
+      const ok = await token('color', '--cor-ok');
+      const m = await avaliar(`(() => {
+        const out = {};
+        for (const id of ['menu-perfil', 'menu-salvar']) {
+          const e = document.getElementById(id);
+          const s = getComputedStyle(e);
+          out[id] = { borda: s.borderTopWidth + ' ' + s.borderTopStyle + ' ' + s.borderTopColor, raio: s.borderTopLeftRadius, sombra: s.boxShadow, fonte: s.fontSize };
+        }
+        const t = document.querySelector('#menu-perfil .menu-app__titulo');
+        out.titulo = t ? getComputedStyle(t).fontWeight : null;
+        const marca = document.querySelector('#menu-perfil .perfil-rapido__opcao[aria-checked="true"] > .icone:last-child');
+        out.marca = marca ? getComputedStyle(marca).color : null;
+        return out;
+      })()`);
+      for (const id of ['menu-perfil', 'menu-salvar'])
+        confere(
+          m[id].borda === `1px solid ${borda}` &&
+            m[id].raio === '12px' &&
+            m[id].sombra === sombra &&
+            m[id].fonte === '14px',
+          `${id}: ${JSON.stringify(m[id])} (borda ${borda}, sombra ${sombra})`,
+        );
+      confere(
+        m.titulo === null || m.titulo === '700',
+        `título do menu com peso ${m.titulo}`,
+      );
+      confere(
+        m.marca === ok,
+        `marca do perfil escolhido em ${m.marca}, esperado ${ok}`,
+      );
+      await capturar('etapa2-A14-menu-perfil-1366.png');
+      await avaliar(`document.getElementById('btn-perfil').click(); true`);
+      await avaliar(`document.getElementById('btn-salvar-mais').click(); true`);
+      await aguardar(`!document.getElementById('menu-salvar').hidden`);
+      await capturar('etapa2-A14-menu-salvar-1366.png');
+      await avaliar(`document.getElementById('btn-salvar-mais').click(); true`);
+    },
+  );
+
+  /** Textos da interface com fonte ou peso fora da escala (sem o papel). */
+  const foraDaEscala = () =>
+    avaliar(`(() => {
+      const escala = ['11px', '12px', '14px', '16px', '20px', '28px', '40px'];
+      const pesos = ['400', '600', '700'];
+      const achados = new Set();
+      for (const e of document.querySelectorAll('body *')) {
+        if (e.closest('#danfe, .danfe, .folha, .docfiscal, svg, [hidden]')) continue;
+        if (![...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())) continue;
+        const r = e.getBoundingClientRect();
+        // Texto só para o leitor de tela (1 px, recortado) não conta.
+        if (r.width <= 1 || r.height <= 1) continue;
+        const s = getComputedStyle(e);
+        if (s.visibility === 'hidden' || s.display === 'none') continue;
+        if (!escala.includes(s.fontSize) || !pesos.includes(s.fontWeight))
+          achados.add(e.tagName.toLowerCase() + '.' + [...e.classList].join('.') + ' ' + s.fontSize + ' ' + s.fontWeight);
+      }
+      return [...achados];
+    })()`);
+
+  await caso(
+    'Etapa 2, A16: textos da interface na escala de fontes (11, 12, 14, 16, 20, 28, 40) e pesos 400, 600 e 700, na tela inicial, no Documento, no Formato original, no .XML e nos menus',
+    async () => {
+      const achados = [];
+      await abrirNota(arquivoNota);
+      await inicio();
+      achados.push(...(await foraDaEscala()).map((a) => `tela inicial: ${a}`));
+      await abrirNota(arquivoNota);
+      achados.push(...(await foraDaEscala()).map((a) => `Documento: ${a}`));
+      await capturar('etapa2-A16-documento-1366.png');
+      await avaliar(`document.getElementById('btn-salvar-mais').click(); true`);
+      await aguardar(`!document.getElementById('menu-salvar').hidden`);
+      achados.push(
+        ...(await foraDaEscala()).map((a) => `menu do Salvar: ${a}`),
+      );
+      await avaliar(`document.getElementById('btn-salvar-mais').click(); true`);
+      await avaliar(
+        `document.getElementById('btn-modo-formato').click(); true`,
+      );
+      await aguardar(`!!document.getElementById('formato-busca')`);
+      achados.push(
+        ...(await foraDaEscala()).map((a) => `Formato original: ${a}`),
+      );
+      await capturar('etapa2-A16-formato-original-1366.png');
+      await avaliar(`document.getElementById('btn-modo-xml').click(); true`);
+      await aguardar(`!!document.getElementById('leitor-xml-busca')`);
+      achados.push(...(await foraDaEscala()).map((a) => `.XML: ${a}`));
+      await capturar('etapa2-A16-xml-1366.png');
+      await avaliar(
+        `document.getElementById('btn-modo-documento').click(); true`,
+      );
+      confere(achados.length === 0, `fora da escala: ${achados.join(' | ')}`);
     },
   );
 }

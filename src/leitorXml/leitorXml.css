@@ -16,7 +16,7 @@
     --lx-instrucao: #6b6b6b;
     --lx-info: #6b6b6b;
     --lx-fonte-codigo: Consolas, 'Cascadia Mono', 'Courier New', monospace;
-    --lx-tamanho-codigo: 13px;
+    --lx-tamanho-codigo: var(--fs-sm);
     --lx-margem-fundo: var(--bancada-fundo);
     --lx-selecionado: color-mix(in srgb, var(--ps-preto) 8%, var(--ps-branco));
     --lx-achado: var(--cor-destaque-suave);

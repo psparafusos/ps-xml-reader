@@ -149,12 +149,12 @@
 
   .formato-original__titulo {
     color: var(--cor-texto-forte);
-    font-size: 15px;
+    font-size: var(--fs-lg);
     font-weight: var(--peso-forte);
   }
 
   .formato-original__sub .formato-original__titulo {
-    font-size: 13px;
+    font-size: var(--fs-md);
   }
 
   .formato-original__titulo--tag {
@@ -264,7 +264,7 @@
   .formato-original__tabela {
     width: 100%;
     border-collapse: collapse;
-    font-size: 13px;
+    font-size: var(--fs-sm);
   }
 
   .formato-original__tabela th {
