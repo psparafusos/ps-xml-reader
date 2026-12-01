@@ -1065,9 +1065,13 @@ function abaDecisoes({ area, status }: Hospede): void {
 
     const n = contagemItens(decisoes);
     const chip = (t: TipoDecisao | null, rotulo: string, qtd: number) => {
+      const texto = el('span', 'config__filtro-rotulo', rotulo);
+      // Largura do rótulo em negrito reservada (configuracoes.css), como no
+      // menu das abas: o filtro escolhido não muda de largura.
+      texto.dataset.rotulo = rotulo;
       const b = botao(
         'config__filtro',
-        el('span', '', rotulo),
+        texto,
         el('span', 'config__filtro-qtd', String(qtd)),
       );
       b.setAttribute('aria-pressed', String(tipo === t));

@@ -61,10 +61,6 @@
   --pastilha-raio: 999px;
   --pastilha-escura-fundo: #2a2a2a;
   --pastilha-escura-borda: #3d3d3d;
-  /* Foco por teclado nas pastilhas da faixa preta: fino e claro. */
-  --foco-pastilha-cor: rgb(255 255 255 / 0.7);
-  --foco-pastilha-espessura: 2px;
-  --foco-pastilha-afastamento: 2px;
   --titulo-secao-tamanho: 11px;
   --titulo-secao-espaco: 0.6px;
   --titulo-secao-cor: #6b6b6b;
@@ -79,6 +75,11 @@
   --botao-amarelo-hover: #e6b000;
   --botao-perigo-fundo: var(--semaforo-vermelho);
   --botao-perigo-hover: #8f1c13;
+  --botao-perigo-pressionado: color-mix(
+    in srgb,
+    var(--botao-perigo-hover) 80%,
+    var(--ps-preto)
+  );
   /* Fundo escurecido atrás das janelas (dialog). */
   --fundo-modal: rgb(0 0 0 / 0.35);
 
@@ -196,6 +197,13 @@
   --campo-raio: var(--raio);
   --campo-borda-foco: var(--ps-preto);
   --campo-anel: 0 0 0 var(--borda) var(--campo-borda-foco);
+  /* Configurações (configuracoes.css): janela, abas e campos. */
+  --largura-painel-config: 1120px;
+  --largura-abas-config: 220px;
+  --config-aba-altura: 36px;
+  --config-coluna-minima: 220px;
+  --config-campo-dias: 120px;
+  --config-campo-minimo: 240px;
   /* Marca do rádio e da caixa de marcar (accent-color), nunca o azul do
      sistema. */
   --marca-cor: var(--ps-preto);

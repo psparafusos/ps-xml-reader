@@ -152,8 +152,8 @@
   .leitor-xml__campo {
     width: min(360px, 100%);
     padding: var(--esp-1) var(--esp-2);
-    border: var(--borda) solid var(--cor-borda);
-    border-radius: var(--raio);
+    border: var(--borda) solid var(--campo-borda);
+    border-radius: var(--campo-raio);
     color: var(--cor-texto-forte);
     font: inherit;
   }

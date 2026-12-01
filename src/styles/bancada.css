@@ -10,7 +10,7 @@
   :root {
     --bancada-borda: var(--cartao-borda);
     /* Borda do botão secundário com o mouse em cima. */
-    --bancada-borda-forte: #cbc5b8;
+    --bancada-borda-forte: var(--campo-borda);
     /* Botões: a família do visual Bancada (app.css usa estes tokens). */
     --botao-pri-fundo: var(--ps-amarelo);
     --botao-pri-texto: var(--cor-texto-sobre-destaque);
@@ -110,10 +110,13 @@
     text-decoration-color: var(--ps-preto);
   }
 
+  .link:active:not(:disabled) {
+    text-decoration-color: var(--botao-pri-fundo-pressionado);
+  }
+
   .link:disabled {
-    color: var(--cor-icone);
-    text-decoration: none;
     cursor: not-allowed;
+    opacity: var(--botao-desabilitado-opacidade);
   }
 
   .link:focus-visible {
@@ -163,6 +166,10 @@
     color: var(--cor-texto-sobre-destaque);
   }
 
+  .vazio .botao--amarelo:active:not(:disabled) {
+    background: var(--botao-pri-fundo-pressionado);
+  }
+
   .botao--perigo,
   .botao--perigo:hover:not(:disabled),
   .botao--perigo:active:not(:disabled) {
@@ -174,6 +181,11 @@
   .botao--perigo:hover:not(:disabled) {
     border-color: var(--botao-perigo-hover);
     background: var(--botao-perigo-hover);
+  }
+
+  .botao--perigo:active:not(:disabled) {
+    border-color: var(--botao-perigo-pressionado);
+    background: var(--botao-perigo-pressionado);
   }
 
   /* Ícone de cartão (título de cartão, cartão de ferramenta). */
@@ -218,15 +230,15 @@
 
   .caixa-dialogo__campo,
   .painel__campo {
-    border: var(--borda) solid var(--bancada-borda-forte);
-    border-radius: var(--raio);
+    border: var(--borda) solid var(--campo-borda);
+    border-radius: var(--campo-raio);
     background: var(--ps-branco);
   }
 
   .caixa-dialogo__campo:focus,
   .painel__campo:focus {
-    border-color: var(--ps-preto);
-    box-shadow: 0 0 0 var(--borda) var(--ps-preto);
+    border-color: var(--campo-borda-foco);
+    box-shadow: var(--campo-anel);
     background: var(--ps-branco);
   }
 
@@ -461,8 +473,7 @@
   }
 
   .docs-linha__abrir:focus-visible {
-    outline: var(--botao-foco-espessura) solid var(--botao-foco);
-    outline-offset: -1px;
+    outline-offset: var(--foco-afastamento-dentro);
   }
 
   .docs-linha__meio {
@@ -628,9 +639,12 @@
     background: var(--bancada-fundo);
   }
 
+  button.recentes__abrir:active {
+    background: var(--botao-sec-fundo-pressionado);
+  }
+
   button.recentes__abrir:focus-visible {
-    outline: var(--botao-foco-espessura) solid var(--botao-foco);
-    outline-offset: 1px;
+    outline-offset: var(--foco-afastamento);
   }
 
   .recentes__textos {
@@ -766,6 +780,12 @@
   .conferencia__icone-trilho:hover {
     border-color: var(--bancada-borda-forte);
     background: var(--bancada-fundo);
+  }
+
+  .conferencia__recolher:active,
+  .conferencia__expandir:active,
+  .conferencia__icone-trilho:active {
+    background: var(--botao-sec-fundo-pressionado);
   }
 
   .conferencia__ferramenta {
@@ -1001,8 +1021,8 @@
     min-height: 32px;
     max-width: 100%;
     padding: 2px var(--esp-2) 2px var(--esp-3);
-    border: var(--borda) solid var(--cor-borda);
-    border-radius: var(--raio);
+    border: var(--borda) solid var(--campo-borda);
+    border-radius: var(--campo-raio);
     background: var(--ps-branco);
     color: var(--cor-texto-forte);
     font: inherit;
@@ -1028,6 +1048,10 @@
   .seletor-menu[aria-expanded='true'] {
     border-color: var(--ps-preto);
     background: var(--cor-destaque-suave);
+  }
+
+  .seletor-menu:active:not(:disabled) {
+    background: var(--botao-sec-fundo-pressionado);
   }
 
   .seletor-menu:focus-visible {

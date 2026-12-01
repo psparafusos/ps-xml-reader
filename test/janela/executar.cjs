@@ -2770,6 +2770,14 @@ async function principal() {
   // começa e termina sem cadastro.
   await casosArquivosInicio({ ...contexto, dados, tmp, carregarPlanilhaST });
 
+  // Etapa 2 da inspeção da interface (inspecaoEtapa2.cjs): um caso por item
+  // corrigido da lista (foco, estados, janelas sobrepostas, resumo da
+  // importação, tela inicial, fontes e menu). Começa e termina sem cadastro.
+  await require('./inspecaoEtapa2.cjs').casosInspecaoEtapa2({
+    ...contexto,
+    carregarPlanilhaST,
+  });
+
   // Rascunho das anotações: fechamento à força, recuperar, salvar,
   // descartar, Decidir depois e duplo clique (rascunhos.cjs, cada abertura
   // num processo à parte, com pasta de dados própria).

@@ -1,0 +1,479 @@
+// Casos do test:janela da etapa 2 da inspeção da interface (01/12): cada
+// caso pega de volta um defeito da lista da etapa 1 (itens A1 a A16 e B2).
+// Os estilos de mouse em cima, pressionado e foco são os do próprio CSS,
+// ligados pelo protocolo de depuração do Chromium (CSS.forcePseudoState),
+// sem clicar em nada. Com PS_JANELA_CAPTURAS (uma pasta), grava as
+// capturas "depois" (etapa2-*.png). Dados inventados; nenhum passo aciona
+// Copiar.
+'use strict';
+
+const fs = require('node:fs');
+const path = require('node:path');
+
+const PRETO = 'rgb(22, 22, 22)';
+const CAMPO_BORDA = 'rgb(203, 197, 184)';
+const FIX_IMP = path.join(__dirname, '..', 'fixtures', 'importacao');
+
+async function casosInspecaoEtapa2(ctx) {
+  const {
+    caso,
+    avaliar,
+    aguardar,
+    confere,
+    espera,
+    janela,
+    abrirNota,
+    irParaConferencia,
+    inicio,
+    capturar,
+    tmp,
+    carregarPlanilhaST,
+  } = ctx;
+  const wc = () => janela().webContents;
+  const dbg = () => {
+    const d = wc().debugger;
+    if (!d.isAttached()) d.attach('1.3');
+    return d;
+  };
+  const quadros = () =>
+    avaliar(
+      `new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(true))))`,
+    );
+
+  /** Tamanho da janela (e da página ampliada, para 125%) durante `fn`. */
+  async function emTamanho(w, h, zoom, fn) {
+    const [lw, lh] = janela().getContentSize();
+    janela().setContentSize(Math.round(w * zoom), Math.round(h * zoom));
+    wc().setZoomFactor(zoom);
+    await espera(400);
+    await quadros();
+    try {
+      await fn();
+    } finally {
+      wc().setZoomFactor(1);
+      janela().setContentSize(lw, lh);
+      await espera(300);
+    }
+  }
+
+  /** Nós com estado forçado, para soltar depois. */
+  let forcados = [];
+  async function forcar(seletor, estados) {
+    const d = dbg();
+    await d.sendCommand('DOM.enable');
+    await d.sendCommand('CSS.enable');
+    const { root } = await d.sendCommand('DOM.getDocument', { depth: 0 });
+    const { nodeId } = await d.sendCommand('DOM.querySelector', {
+      nodeId: root.nodeId,
+      selector: seletor,
+    });
+    confere(nodeId, `não achou ${seletor}`);
+    await d.sendCommand('CSS.forcePseudoState', {
+      nodeId,
+      forcedPseudoClasses: estados,
+    });
+    forcados.push(nodeId);
+  }
+  async function soltar() {
+    for (const nodeId of forcados)
+      await dbg()
+        .sendCommand('CSS.forcePseudoState', {
+          nodeId,
+          forcedPseudoClasses: [],
+        })
+        .catch(() => null);
+    forcados = [];
+  }
+
+  /** Estilo calculado e tamanho da primeira peça de `seletor`. */
+  const estilo = (seletor) =>
+    avaliar(`(() => {
+      const e = document.querySelector(${JSON.stringify(seletor)});
+      if (!e) return null;
+      const s = getComputedStyle(e);
+      const r = e.getBoundingClientRect();
+      return {
+        w: Math.round(r.width * 10) / 10,
+        h: Math.round(r.height * 10) / 10,
+        fundo: s.backgroundColor,
+        borda: s.borderTopColor + ' ' + s.borderTopWidth,
+        bordaCor: s.borderTopColor,
+        bordaLargura: s.borderTopWidth,
+        raio: s.borderTopLeftRadius,
+        sombra: s.boxShadow,
+        cor: s.color,
+        sublinhado: s.textDecorationColor,
+        contorno: s.outlineStyle + ' ' + s.outlineWidth,
+        afastamento: s.outlineOffset,
+        opacidade: s.opacity,
+        cursor: s.cursor,
+      };
+    })()`);
+
+  /** O estilo de `seletor` com os estados forçados. */
+  async function comEstado(seletor, estados) {
+    await forcar(seletor, estados);
+    await quadros();
+    const e = await estilo(seletor);
+    await soltar();
+    return e;
+  }
+  const FOCO = ['focus', 'focus-visible'];
+  const visual = (e) =>
+    [e.fundo, e.borda, e.sombra, e.cor, e.sublinhado].join(' | ');
+
+  /** Foco pelo teclado com o contorno do app, por dentro ou por fora. */
+  async function focoDoApp(seletor, afastamento, onde) {
+    const normal = await estilo(seletor);
+    const f = await comEstado(seletor, FOCO);
+    confere(f, `${onde}: não achou ${seletor}`);
+    confere(
+      f.contorno === 'solid 3px',
+      `${onde}: ${seletor} sem o contorno de 3 px (${f.contorno})`,
+    );
+    confere(
+      f.afastamento === afastamento,
+      `${onde}: ${seletor} afastado ${f.afastamento}, esperado ${afastamento}`,
+    );
+    confere(
+      f.fundo === normal.fundo && f.w === normal.w && f.h === normal.h,
+      `${onde}: ${seletor} com segunda marca no foco (fundo ${normal.fundo} > ${f.fundo}, ${normal.w}x${normal.h} > ${f.w}x${f.h})`,
+    );
+  }
+
+  /** Pressionado diferente do mouse em cima. */
+  async function pressionado(seletor, onde) {
+    const h = await comEstado(seletor, ['hover']);
+    const a = await comEstado(seletor, ['hover', 'active']);
+    confere(h && a, `${onde}: não achou ${seletor}`);
+    confere(
+      visual(h) !== visual(a),
+      `${onde}: ${seletor} pressionado igual ao mouse em cima (${visual(h)})`,
+    );
+  }
+
+  /** Campo de texto em repouso e no foco pela regra. */
+  async function campoDaRegra(seletor, onde) {
+    const r = await estilo(seletor);
+    confere(r, `${onde}: não achou ${seletor}`);
+    confere(
+      r.bordaCor === CAMPO_BORDA &&
+        r.bordaLargura === '1px' &&
+        r.raio === '6px',
+      `${onde}: ${seletor} em repouso com ${r.borda}, raio ${r.raio}`,
+    );
+    const f = await comEstado(seletor, FOCO);
+    confere(
+      f.bordaCor === PRETO &&
+        /0px 0px 0px 1px/.test(f.sombra) &&
+        f.contorno.startsWith('none') &&
+        f.fundo === r.fundo,
+      `${onde}: ${seletor} no foco com ${f.borda}, ${f.sombra}, ${f.contorno}, fundo ${f.fundo}`,
+    );
+  }
+
+  const arquivoNota = path.join(tmp, 'etapa2-nota-inventada.xml');
+  fs.copyFileSync(
+    path.join(__dirname, 'fixtures', 't15-frete-cif.xml'),
+    arquivoNota,
+  );
+
+  async function abrirConfiguracoes(aba) {
+    if (
+      !(await avaliar(
+        `!!document.querySelector('dialog.painel--config[open]')`,
+      ))
+    ) {
+      const botao = (await avaliar(`!document.getElementById('vazio').hidden`))
+        ? '#inicio-perfil .perfil-rapido__botao'
+        : '#btn-perfil';
+      await avaliar(`document.querySelector('${botao}').click(); true`);
+      await aguardar(
+        `!!document.querySelector('#menu-perfil:not([hidden]) .perfil-rapido__opcao--config')`,
+      );
+      await avaliar(
+        `document.querySelector('#menu-perfil .perfil-rapido__opcao--config').click(); true`,
+      );
+      await aguardar(`!!document.querySelector('dialog.painel--config[open]')`);
+    }
+    await avaliar(`document.getElementById('config-aba-${aba}').click(); true`);
+    await espera(300);
+  }
+  const fecharDialogos = () =>
+    avaliar(`(() => {
+      for (const d of [...document.querySelectorAll('dialog[open]')].reverse())
+        d.dispatchEvent(new Event('cancel', { cancelable: true }));
+      return true;
+    })()`);
+
+  // ---------- foco e estados ----------
+
+  await caso(
+    'Etapa 2, A1: item do menu do Salvar e do perfil com o contorno por dentro no foco, sem o fundo do mouse em cima',
+    async () => {
+      await abrirNota(arquivoNota);
+      await avaliar(`document.getElementById('btn-salvar-mais').click(); true`);
+      await aguardar(`!document.getElementById('menu-salvar').hidden`);
+      await focoDoApp(
+        '#menu-salvar .menu-app__item:not(:disabled)',
+        '-3px',
+        'menu do Salvar',
+      );
+      await forcar('#menu-salvar .menu-app__item:not(:disabled)', FOCO);
+      await capturar('etapa2-A1-menu-salvar-foco-1366.png');
+      await soltar();
+      await avaliar(`document.getElementById('btn-salvar-mais').click(); true`);
+      await avaliar(`document.getElementById('btn-perfil').click(); true`);
+      await aguardar(`!document.getElementById('menu-perfil').hidden`);
+      await focoDoApp('#menu-perfil .menu-app__item', '-3px', 'menu do perfil');
+      await avaliar(`document.getElementById('btn-perfil').click(); true`);
+    },
+  );
+
+  await caso(
+    'Etapa 2, A2: tela inicial com o afastamento do foco pelos tokens (documentos por dentro, notas recentes por fora)',
+    async () => {
+      await abrirNota(arquivoNota);
+      await inicio();
+      await focoDoApp('.docs-linha__abrir', '-3px', 'documentos de referência');
+      await focoDoApp('button.recentes__abrir', '2px', 'notas recentes');
+      await forcar('.docs-linha__abrir', FOCO);
+      await capturar('etapa2-A2-docs-foco-1366.png');
+      await soltar();
+    },
+  );
+
+  await caso(
+    'Etapa 2, A3: filtro escolhido das Decisões lembradas com a mesma largura do não escolhido, sem mover os vizinhos',
+    async () => {
+      await abrirConfiguracoes('decisoes');
+      const r = await avaliar(`(() => {
+        const fs = [...document.querySelectorAll('.config__filtro')];
+        const medir = () => fs.map((f) => { const r = f.getBoundingClientRect(); return [Math.round(r.left * 10), Math.round(r.width * 10)].join(':'); }).join(' ');
+        const antes = fs.map((f) => f.getAttribute('aria-pressed'));
+        const diferencas = [];
+        for (const f of fs) {
+          fs.forEach((x) => x.setAttribute('aria-pressed', String(x === f)));
+          const com = medir();
+          fs.forEach((x) => x.setAttribute('aria-pressed', 'false'));
+          const sem = medir();
+          if (com !== sem) diferencas.push(f.textContent + ': ' + com + ' / ' + sem);
+        }
+        fs.forEach((f, i) => f.setAttribute('aria-pressed', antes[i]));
+        return { n: fs.length, diferencas };
+      })()`);
+      confere(r.n >= 2, `filtros: ${r.n}`);
+      confere(
+        r.diferencas.length === 0,
+        `o escolhido muda de largura: ${r.diferencas.join(' | ')}`,
+      );
+      await capturar('etapa2-A3-filtros-1366.png');
+      await fecharDialogos();
+    },
+  );
+
+  await caso(
+    'Etapa 2, A4: campos de texto com a borda e o raio da regra e foco só com borda preta e anel; tokens de foco das pastilhas fora',
+    async () => {
+      const sobra = await avaliar(
+        `['--foco-pastilha-cor', '--foco-pastilha-espessura', '--foco-pastilha-afastamento'].filter((t) => getComputedStyle(document.documentElement).getPropertyValue(t).trim() !== '')`,
+      );
+      confere(sobra.length === 0, `tokens que deviam ter saído: ${sobra}`);
+      await abrirNota(arquivoNota);
+      await avaliar(
+        `document.getElementById('btn-modo-formato').click(); true`,
+      );
+      await aguardar(`!!document.getElementById('formato-busca')`);
+      await campoDaRegra('#formato-busca', 'Formato original');
+      await capturar('etapa2-A4-formato-original-1366.png');
+      await avaliar(`document.getElementById('btn-modo-xml').click(); true`);
+      await aguardar(`!!document.getElementById('leitor-xml-busca')`);
+      await campoDaRegra('#leitor-xml-busca', '.XML');
+      await capturar('etapa2-A4-xml-1366.png');
+      await avaliar(
+        `document.getElementById('btn-modo-documento').click(); true`,
+      );
+      // Caixa com campo: Salvar cópia (cancelada).
+      await avaliar(`document.getElementById('btn-salvar-mais').click(); true`);
+      await aguardar(`!document.getElementById('menu-salvar').hidden`);
+      await avaliar(
+        `document.getElementById('btn-salvar-copia').click(); true`,
+      );
+      await aguardar(
+        `!!document.querySelector('dialog.caixa-dialogo[open] .caixa-dialogo__campo')`,
+      );
+      await avaliar(`document.activeElement?.blur(); true`);
+      await campoDaRegra(
+        'dialog.caixa-dialogo[open] .caixa-dialogo__campo',
+        'Salvar cópia',
+      );
+      await fecharDialogos();
+      await abrirConfiguracoes('geral');
+      await campoDaRegra(
+        'dialog.painel--config .config__entrada',
+        'Configurações',
+      );
+      await fecharDialogos();
+    },
+  );
+
+  await caso(
+    'Etapa 2, A5: pressionado diferente do mouse em cima nos botões da tela inicial, da barra, do painel e das Configurações',
+    async () => {
+      await abrirNota(arquivoNota);
+      await inicio();
+      for (const s of [
+        '#btn-abrir',
+        '#btn-trocar-destino',
+        '#inicio-perfil .perfil-rapido__botao',
+        'button.recentes__abrir',
+      ])
+        await pressionado(s, 'tela inicial');
+      await forcar('#btn-abrir', ['hover', 'active']);
+      await capturar('etapa2-A5-abrir-pressionado-1366.png');
+      await soltar();
+      await abrirNota(arquivoNota);
+      for (const s of [
+        '#btn-inicio',
+        '#btn-salvar',
+        '#btn-salvar-mais',
+        '#btn-perfil',
+      ])
+        await pressionado(s, 'barra');
+      await forcar('#btn-inicio', ['hover', 'active']);
+      await capturar('etapa2-A5-barra-pressionado-1366.png');
+      await soltar();
+      await avaliar(`document.getElementById('btn-salvar-mais').click(); true`);
+      await aguardar(`!document.getElementById('menu-salvar').hidden`);
+      await pressionado(
+        '#menu-salvar .menu-app__item:not(:disabled)',
+        'menu do Salvar',
+      );
+      await avaliar(`document.getElementById('btn-salvar-mais').click(); true`);
+      await irParaConferencia();
+      for (const s of [
+        '#btn-ordenar',
+        '.conferencia__recolher, .conferencia__expandir',
+      ])
+        await pressionado(s, 'Conferência');
+      await abrirConfiguracoes('decisoes');
+      for (const s of [
+        '.config__aba:not([aria-selected="true"])',
+        '.config__filtro:not([aria-pressed="true"])',
+        'dialog.painel--config .painel__fechar',
+      ])
+        await pressionado(s, 'Configurações');
+      await abrirConfiguracoes('geral');
+      await pressionado('dialog.painel--config .seletor-menu', 'Configurações');
+      await fecharDialogos();
+      // Botão perigoso: Remover do detalhe da planilha ST (sem clicar).
+      await carregarPlanilhaST();
+      await inicio();
+      await avaliar(
+        `[...document.querySelectorAll('.docs-linha__abrir')].find((b) => b.textContent.includes('ST'))?.click(); true`,
+      );
+      await aguardar(
+        `!!document.querySelector('dialog.painel--detalhe-doc[open]')`,
+      );
+      await pressionado(
+        'dialog.painel--detalhe-doc .botao--perigo',
+        'detalhe do documento',
+      );
+      await forcar('dialog.painel--detalhe-doc .botao--perigo', [
+        'hover',
+        'active',
+      ]);
+      await capturar('etapa2-A5-remover-pressionado-1366.png');
+      await soltar();
+      await fecharDialogos();
+    },
+  );
+
+  await caso(
+    'Etapa 2, A6: desabilitado com opacidade 0,45, cursor not-allowed e a mesma cor do normal (ladrilho da Leitura e link)',
+    async () => {
+      await abrirNota(arquivoNota);
+      const r = await avaliar(`(() => {
+        const ds = document.querySelector('.leitura__ladrilho[aria-disabled="true"]');
+        const ok = document.querySelector('.leitura__ladrilho:not([aria-disabled="true"]):not([aria-pressed="true"])');
+        if (!ds || !ok) return null;
+        const a = getComputedStyle(ds), b = getComputedStyle(ok);
+        return { op: a.opacity, cursor: a.cursor, cor: a.color, corNormal: b.color };
+      })()`);
+      confere(r, 'sem ladrilho apagado (Lado a lado com uma folha)');
+      confere(
+        r.op === '0.45' && r.cursor === 'not-allowed' && r.cor === r.corNormal,
+        `ladrilho apagado: ${JSON.stringify(r)}`,
+      );
+      await capturar('etapa2-A6-ladrilho-1366.png');
+      await inicio();
+      const l = await avaliar(`(() => {
+        const b = document.getElementById('btn-trocar-destino');
+        const normal = getComputedStyle(b).color;
+        b.disabled = true;
+        const s = getComputedStyle(b);
+        const r = { op: s.opacity, cursor: s.cursor, cor: s.color, normal };
+        b.disabled = false;
+        return r;
+      })()`);
+      confere(
+        l.op === '0.45' && l.cursor === 'not-allowed' && l.cor === l.normal,
+        `link desabilitado: ${JSON.stringify(l)}`,
+      );
+    },
+  );
+
+  await caso(
+    'Etapa 2, A8: contorno de foco inteiro (seletor de folha e áreas que rolam por dentro, folga de rolagem nas áreas)',
+    async () => {
+      await abrirNota(arquivoNota);
+      await irParaConferencia();
+      await avaliar(
+        `document.querySelector('.conferencia__expandir')?.click(); true`,
+      );
+      await espera(300);
+      await focoDoApp('.folha-pdf .seletor__opcao', '-3px', 'seletor de folha');
+      await forcar('.folha-pdf .seletor__opcao', FOCO);
+      await capturar('etapa2-A8-folha-foco-1366.png');
+      await soltar();
+      await focoDoApp('#area-documento', '-3px', 'área do documento');
+      const folga = await avaliar(`(() => {
+        const f = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--folga-foco')) || 5;
+        const sel = ['html', '.area-documento', '.conferencia__corpo'];
+        return sel.map((s) => [s, getComputedStyle(document.querySelector(s)).scrollPaddingBottom]);
+      })()`);
+      confere(
+        folga.every(([, v]) => v === '5px'),
+        `folga de rolagem: ${JSON.stringify(folga)}`,
+      );
+      await abrirConfiguracoes('geral');
+      confere(
+        (await avaliar(
+          `getComputedStyle(document.querySelector('.config__conteudo')).scrollPaddingBottom`,
+        )) === '5px',
+        'Configurações sem a folga de rolagem',
+      );
+      await fecharDialogos();
+    },
+  );
+
+  await caso(
+    'Etapa 2, A9: uma marca só no foco (botão flutuante do painel sem mudar de tamanho, campo da caixa sem fundo amarelo)',
+    async () => {
+      await abrirNota(arquivoNota);
+      await irParaConferencia();
+      await avaliar(
+        `document.querySelector('.conferencia__recolher')?.click(); true`,
+      );
+      await aguardar(`!!document.querySelector('.conferencia__expandir')`);
+      await espera(300);
+      await focoDoApp('.conferencia__expandir', '2px', 'painel recolhido');
+      await focoDoApp('.conferencia__icone-trilho', '2px', 'painel recolhido');
+      await avaliar(
+        `document.querySelector('.conferencia__expandir')?.click(); true`,
+      );
+    },
+  );
+}
+
+module.exports = { casosInspecaoEtapa2 };

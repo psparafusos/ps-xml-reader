@@ -332,6 +332,11 @@
     color: var(--ps-preto);
   }
 
+  .botao--barra:active:not(:disabled) {
+    border-color: var(--botao-sec-fundo-pressionado);
+    background: var(--botao-sec-fundo-pressionado);
+  }
+
   /* Salvar e a seta: amarelos, colados, com um filete escuro entre eles. */
   .barra .salvar-grupo .botao--amarelo {
     height: var(--barra-botao-altura);
@@ -346,6 +351,11 @@
   .barra .salvar-grupo .botao--amarelo:hover:not(:disabled) {
     border-color: var(--botao-amarelo-hover);
     background: var(--botao-amarelo-hover);
+  }
+
+  .barra .salvar-grupo .botao--amarelo:active:not(:disabled) {
+    border-color: var(--botao-pri-fundo-pressionado);
+    background: var(--botao-pri-fundo-pressionado);
   }
 
   .barra .salvar-grupo__principal {
@@ -398,6 +408,10 @@
   .perfil-rapido__botao[aria-expanded='true'] {
     border-color: var(--ps-branco);
     background: var(--bancada-fundo);
+  }
+
+  .perfil-rapido__botao:active {
+    background: var(--botao-sec-fundo-pressionado);
   }
 
   .perfil-rapido__botao:focus-visible {
@@ -489,10 +503,18 @@
     cursor: pointer;
   }
 
-  .menu-app__item:hover:not(:disabled),
-  .menu-app__item:focus-visible {
-    outline: none;
+  .menu-app__item:hover:not(:disabled) {
     background: var(--menu-destaque);
+  }
+
+  .menu-app__item:active:not(:disabled) {
+    background: var(--botao-sec-fundo-pressionado);
+  }
+
+  /* Foco pelo teclado: o contorno do app, por dentro (o menu corta o que
+     passa da borda). O fundo fica só para o mouse em cima. */
+  .menu-app__item:focus-visible {
+    outline-offset: var(--foco-afastamento-dentro);
   }
 
   .menu-app__item:disabled {
@@ -839,7 +861,7 @@
 
   .aba[aria-disabled='true'] {
     cursor: not-allowed;
-    opacity: 0.45;
+    opacity: var(--botao-desabilitado-opacidade);
   }
 
   .aba[aria-disabled='true'] .aba__icone {
@@ -999,18 +1021,19 @@
     background: var(--menu-destaque);
   }
 
+  .leitura__ladrilho:active:not([aria-pressed='true'], [aria-disabled='true']) {
+    background: var(--botao-sec-fundo-pressionado);
+  }
+
   .leitura__ladrilho[aria-pressed='true'] {
     border-color: #e0ac00;
     background: var(--ps-amarelo);
   }
 
+  /* Desabilitado: o mesmo ladrilho, apagado (seção 4 das regras). */
   .leitura__ladrilho[aria-disabled='true'] {
-    color: #aaaaaa;
     cursor: not-allowed;
-  }
-
-  .leitura__ladrilho[aria-disabled='true'] .leitura__icone {
-    stroke: #bbbbbb;
+    opacity: var(--botao-desabilitado-opacidade);
   }
 
   /* Nome do documento montado no Documento (DANFE, DACTE, DANFSe...). */
@@ -1088,6 +1111,12 @@
 
   .folha-pdf .seletor__opcao {
     flex: 1;
+  }
+
+  /* Por dentro: a caixa do seletor (overflow hidden) cortava o contorno
+     inteiro. */
+  .folha-pdf .seletor__opcao:focus-visible {
+    outline-offset: var(--foco-afastamento-dentro);
   }
 
   /* A miniatura do editor de colunas, menor, para caber no painel (a folha

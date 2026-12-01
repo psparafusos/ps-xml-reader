@@ -90,6 +90,23 @@ ul {
   :where(input[type='radio'], input[type='checkbox']) {
     accent-color: var(--marca-cor);
   }
+
+  /* Áreas que rolam até o controle com o foco: o contorno inteiro fica à
+     mostra (o navegador alinha a borda do controle, não a do contorno). */
+  html,
+  .area-documento,
+  .conferencia__corpo,
+  .st__rolagem,
+  .config__conteudo {
+    scroll-padding: var(--folga-foco);
+  }
+
+  /* Área que rola e recebe o foco do teclado: o contorno por dentro (por
+     fora, a borda da janela ou do diálogo cortaria). */
+  .area-documento:focus-visible,
+  .detalhe-doc__corpo:focus-visible {
+    outline-offset: var(--foco-afastamento-dentro);
+  }
 }
 
 /* ---------- seleção de texto (só na tela) ---------- */
@@ -419,6 +436,10 @@ ul {
 
 .perfil-rapido__opcao:hover {
   background: var(--botao-sec-fundo-hover);
+}
+
+.perfil-rapido__opcao:active {
+  background: var(--botao-sec-fundo-pressionado);
 }
 
 /* Foco pelo teclado: o contorno do app, por dentro (o menu corta o que
@@ -1246,6 +1267,10 @@ ul {
   background: var(--botao-sec-fundo-hover);
 }
 
+.ordenar__botao:active {
+  background: var(--botao-sec-fundo-pressionado);
+}
+
 .ordenar__botao:focus-visible,
 .ordenar__limpar:focus-visible {
   outline: var(--botao-foco-espessura) solid var(--botao-foco);
@@ -1783,6 +1808,11 @@ ul {
   border-color: currentColor;
 }
 
+.painel__fechar:active {
+  border-color: currentColor;
+  background: color-mix(in srgb, currentColor 20%%, transparent);
+}
+
 .painel__fechar:focus-visible {
   outline: var(--botao-foco-espessura) solid currentColor;
   outline-offset: var(--botao-foco-afastamento);
@@ -2101,17 +2131,16 @@ ul {
   flex: 1;
   min-width: 0;
   padding: var(--esp-1) var(--esp-2);
-  border: var(--borda) solid var(--cor-borda);
-  border-radius: var(--raio);
+  border: var(--borda) solid var(--campo-borda);
+  border-radius: var(--campo-raio);
   color: var(--cor-texto-forte);
   font: inherit;
 }
 
 .painel__campo:focus {
   outline: none;
-  border-color: var(--ps-preto);
-  box-shadow: 0 0 0 var(--borda) var(--ps-preto);
-  background: var(--cor-destaque-suave);
+  border-color: var(--campo-borda-foco);
+  box-shadow: var(--campo-anel);
 }
 
 .painel__campo[aria-invalid='true'] {
@@ -2281,6 +2310,10 @@ ul {
 
 .rolagem__seta:hover {
   background: var(--botao-pri-fundo-hover);
+}
+
+.rolagem__seta:active {
+  background: var(--botao-pri-fundo-pressionado);
 }
 
 .rolagem__seta--esquerda {
@@ -2469,16 +2502,16 @@ ul {
   flex: 1;
   min-width: 0;
   padding: var(--esp-2) var(--esp-3);
-  border: var(--borda-forte) solid var(--ps-preto);
-  border-radius: var(--raio);
+  border: var(--borda) solid var(--campo-borda);
+  border-radius: var(--campo-raio);
   color: var(--cor-texto-forte);
   font: inherit;
 }
 
 .caixa-dialogo__campo:focus {
   outline: none;
-  background: var(--cor-destaque-suave);
-  box-shadow: 0 0 0 var(--borda) var(--ps-preto);
+  border-color: var(--campo-borda-foco);
+  box-shadow: var(--campo-anel);
 }
 
 .caixa-dialogo__campo[aria-invalid='true'] {
@@ -2967,8 +3000,8 @@ ul {
   flex: 1;
   min-width: 0;
   padding: var(--esp-1) var(--esp-2);
-  border: var(--borda-forte) solid var(--ps-preto);
-  border-radius: var(--raio);
+  border: var(--borda) solid var(--campo-borda);
+  border-radius: var(--campo-raio);
   background: var(--ps-branco);
   color: var(--cor-texto-forte);
   font: inherit;
@@ -2976,7 +3009,8 @@ ul {
 
 .perfis-menu__campo:focus {
   outline: none;
-  box-shadow: 0 0 0 var(--borda) var(--ps-preto);
+  border-color: var(--campo-borda-foco);
+  box-shadow: var(--campo-anel);
 }
 
 .perfis-menu__campo[aria-invalid='true'] {
@@ -3388,8 +3422,8 @@ ul {
 .st__select {
   min-height: 32px;
   padding: 2px var(--esp-2);
-  border: var(--borda) solid var(--cor-borda);
-  border-radius: var(--raio);
+  border: var(--borda) solid var(--campo-borda);
+  border-radius: var(--campo-raio);
   background: var(--ps-branco);
   color: var(--cor-texto-forte);
   font: inherit;
@@ -3682,8 +3716,8 @@ ul {
 
 .st__manual-campo {
   padding: var(--esp-1) var(--esp-2);
-  border: var(--borda) solid var(--cor-borda);
-  border-radius: var(--raio);
+  border: var(--borda) solid var(--campo-borda);
+  border-radius: var(--campo-raio);
   color: var(--cor-texto-forte);
   font: inherit;
 }
@@ -4134,10 +4168,10 @@ ul {
   cursor: help;
 }
 
+/* Por dentro: a área da tabela cortava o contorno por fora. Uma marca só
+   (sem mudar o raio no foco). */
 .st__dica-alvo:focus-visible {
-  outline: var(--foco-espessura) solid var(--foco-cor);
-  outline-offset: var(--foco-afastamento);
-  border-radius: 2px;
+  outline-offset: var(--foco-afastamento-dentro);
 }
 
 /* Sugestão pelo histórico (decisões lembradas do mesmo NCM), no alto da

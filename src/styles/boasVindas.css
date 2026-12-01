@@ -112,8 +112,8 @@
     min-width: 0;
     max-width: 360px;
     padding: var(--esp-2) var(--esp-3);
-    border: var(--borda) solid var(--bancada-borda-forte);
-    border-radius: var(--raio);
+    border: var(--borda) solid var(--campo-borda);
+    border-radius: var(--campo-raio);
     background: var(--cartao-fundo);
     color: var(--cor-texto-forte);
     font: inherit;
@@ -133,8 +133,8 @@
 
   .boas-vindas__entrada:focus {
     outline: none;
-    border-color: var(--ps-preto);
-    box-shadow: 0 0 0 var(--borda) var(--ps-preto);
+    border-color: var(--campo-borda-foco);
+    box-shadow: var(--campo-anel);
   }
 
   .boas-vindas__entrada[aria-invalid='true'] {
