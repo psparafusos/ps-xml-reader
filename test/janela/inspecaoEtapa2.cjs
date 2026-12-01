@@ -713,6 +713,143 @@ async function casosInspecaoEtapa2(ctx) {
       }
     },
   );
+
+  // ---------- tela inicial ----------
+
+  await caso(
+    'Etapa 2, A15: tela inicial com o botão de perfil a 36 px da borda direita, como a marca à esquerda',
+    async () => {
+      await inicio();
+      for (const [w, h, z] of [
+        [680, 560, 1],
+        [1366, 768, 1],
+        [1366, 768, 1.25],
+      ])
+        await emTamanho(w, h, z, async () => {
+          const m = await avaliar(`(() => {
+            const p = document.querySelector('#inicio-perfil .perfil-rapido__botao').getBoundingClientRect();
+            const marca = document.getElementById('marca-inicio').getBoundingClientRect();
+            return { direita: Math.round(innerWidth - p.right), esquerda: Math.round(marca.left) };
+          })()`);
+          confere(
+            m.direita === 36 && m.esquerda === 36,
+            `${w}x${h} a ${z * 100}%: perfil a ${m.direita} px da direita, marca a ${m.esquerda} px da esquerda`,
+          );
+          if (w === 1366 && z === 1)
+            await capturar('etapa2-A15-inicio-1366.png');
+        });
+    },
+  );
+
+  await caso(
+    'Etapa 2, B2: na tela inicial a faixa preta com a marca fica presa no alto e só o conteúdo rola, pela roda e pelo Tab (680, 1024 e 1366, a 100% e a 125%)',
+    async () => {
+      // Notas recentes: a tela inicial fica mais alta que a janela baixa.
+      await abrirNota(arquivoNota);
+      await inicio();
+      await dbg().sendCommand('Emulation.setFocusEmulationEnabled', {
+        enabled: true,
+      });
+      const tecla = (keyCode, modifiers) => {
+        wc().sendInputEvent({ type: 'keyDown', keyCode, modifiers });
+        wc().sendInputEvent({ type: 'keyUp', keyCode, modifiers });
+      };
+      const cabecalho = () =>
+        avaliar(`(() => {
+          const f = document.querySelector('.inicio__faixa').getBoundingClientRect();
+          const m = document.getElementById('marca-inicio').getBoundingClientRect();
+          const p = document.querySelector('#inicio-perfil .perfil-rapido__botao').getBoundingClientRect();
+          const e = document.activeElement;
+          const r = e && e !== document.body ? e.getBoundingClientRect() : null;
+          return {
+            rolou: Math.round(scrollY),
+            sobra: document.documentElement.scrollHeight - innerHeight,
+            faixa: [Math.round(f.top), Math.round(f.height)],
+            marca: Math.round(m.top),
+            perfil: Math.round(p.top + p.height / 2),
+            foco: r && !e.closest('.inicio__faixa') ? [e.className, Math.round(r.top), Math.round(r.bottom)] : null,
+            fundoFaixa: Math.round(f.bottom),
+          };
+        })()`);
+      const presa = (c, onde) => {
+        confere(
+          c.faixa[0] === 36 &&
+            c.faixa[1] === 76 &&
+            c.marca === 0 &&
+            c.perfil === 72,
+          `${onde}: a faixa saiu do lugar: ${JSON.stringify(c)}`,
+        );
+      };
+      for (const [w, h, z] of [
+        [680, 560, 1],
+        [1024, 768, 1],
+        [1366, 768, 1],
+        [680, 560, 1.25],
+        [1024, 768, 1.25],
+        [1366, 768, 1.25],
+      ])
+        await emTamanho(w, h, z, async () => {
+          const onde = `${w}x${h} a ${z * 100}%`;
+          await avaliar(
+            `window.scrollTo(0, 0); document.activeElement?.blur(); true`,
+          );
+          await quadros();
+          const antes = await cabecalho();
+          confere(
+            antes.sobra > 0,
+            `${onde}: a tela inicial não rola (${antes.sobra})`,
+          );
+          presa(antes, `${onde}, no alto`);
+          // Roda do mouse no meio do conteúdo.
+          const [cw, ch] = janela().getContentSize();
+          wc().sendInputEvent({
+            type: 'mouseWheel',
+            x: Math.round(cw / 2),
+            y: Math.round(ch * 0.75),
+            deltaX: 0,
+            deltaY: -2000,
+            canScroll: true,
+          });
+          await espera(400);
+          await quadros();
+          const roda = await cabecalho();
+          confere(roda.rolou > 0, `${onde}: a roda não rolou a página`);
+          presa(roda, `${onde}, pela roda`);
+          if (w === 1366 && z === 1.25)
+            await capturar('etapa2-B2-inicio-rolada-roda-1366-125.png');
+          if (w === 680 && z === 1)
+            await capturar('etapa2-B2-inicio-rolada-roda-680.png');
+          // Tab do alto até o fim e Shift+Tab de volta: a faixa não sai e o
+          // foco nunca fica por baixo dela.
+          await avaliar(
+            `window.scrollTo(0, 0); document.activeElement?.blur(); true`,
+          );
+          let rolouPeloTab = false;
+          for (const [mods, n] of [
+            [undefined, 25],
+            [['shift'], 25],
+          ])
+            for (let i = 0; i < n; i++) {
+              tecla('Tab', mods);
+              await espera(60);
+              const c = await cabecalho();
+              presa(c, `${onde}, pelo Tab`);
+              if (c.rolou > 0) rolouPeloTab = true;
+              if (c.foco)
+                confere(
+                  c.foco[1] >= c.fundoFaixa,
+                  `${onde}: foco por baixo da faixa: ${JSON.stringify(c.foco)} (pé da faixa em ${c.fundoFaixa})`,
+                );
+            }
+          confere(rolouPeloTab, `${onde}: o Tab não rolou a página`);
+          if (w === 1366 && z === 1.25)
+            await capturar('etapa2-B2-inicio-rolada-tab-1366-125.png');
+          await avaliar(
+            `window.scrollTo(0, 0); document.activeElement?.blur(); true`,
+          );
+        });
+    },
+  );
 }
 
 module.exports = { casosInspecaoEtapa2 };

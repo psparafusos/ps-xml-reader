@@ -593,13 +593,28 @@
     min-height: calc(100vh - var(--altura-titulo));
   }
 
-  /* A barra preta da tela inicial: só o perfil, à direita, na mesma altura
-     da barra da nota. */
+  /* A barra preta da tela inicial: a marca à esquerda e o perfil à direita,
+     na margem da tela (36 px dos dois lados), na mesma altura da barra da
+     nota. Presa no alto, como a barra da nota: quando a tela inicial é mais
+     alta que a janela, só o conteúdo abaixo dela rola. Na camada da marca
+     (que sobe por cima da barra de título): presa, a faixa é uma camada
+     própria, e abaixo da barra de título a marca ficaria coberta. */
   .inicio__faixa {
+    position: sticky;
+    top: var(--altura-titulo);
+    z-index: var(--marca-inicio-camada);
     justify-content: flex-end;
     min-height: calc(var(--altura-barra-nota) + var(--linha-barra-nota));
-    padding: 0 14px;
+    padding: 0 var(--bancada-margem);
     border-bottom: var(--linha-barra-nota) solid var(--ps-amarelo);
+  }
+
+  /* O foco que o Tab traz para a vista não fica por baixo da faixa presa. */
+  html:has(#vazio:not([hidden])) {
+    scroll-padding-top: calc(
+      var(--altura-titulo) + var(--altura-barra-nota) +
+        var(--linha-barra-nota) + var(--folga-foco)
+    );
   }
 
   /* ---------- marca grande da tela inicial ---------- */
