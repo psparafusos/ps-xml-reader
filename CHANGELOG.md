@@ -4,7 +4,7 @@ O que mudou em cada versão do PS Reader, da mais nova para a mais antiga.
 O detalhe de cada mudança está no [manual](docs/manual.md) e nas mensagens
 de commit (`git log`).
 
-## Não lançada
+## Versão 1.4.0 (01/12/2026)
 
 - **Máscara nos campos com formato próprio**: o CNPJ (tela de boas-vindas,
   sugestão "Usar este CNPJ" e Configurações › Empresa) põe a pontuação
@@ -101,6 +101,31 @@ de commit (`git log`).
   título fica sem logo e sem texto. Com documento aberto, a barra de título
   continua como antes. A janela continua arrastável pelo alto, e em janela
   estreita a frase some antes de o nome encurtar.
+- **Arquivos do app na tela inicial**: o cartão "Documentos de
+  referência" mostra também o cadastro do sistema de gestão, com a data da
+  extração (sem ele, "Opcional, não carregado" e **Carregar**). O clique
+  num arquivo abre o detalhe dele: a situação, os dados, onde ele é usado
+  e os botões **Remover**, **Ver relatório da leitura**, **Atualizar** e
+  **Trocar arquivo**; no cadastro, também **Ligar a coluna** Código da casa.
+- No painel da Conferência, a linha **Código da casa** sempre diz a
+  situação ("Carregue o cadastro", "Coluna desligada, ligar" ou "N de M
+  itens definidos"); em "Precisa de você" fica só "N itens sem código da
+  casa", quando a coluna está ligada.
+- **Janelas sobrepostas**: toda caixa (perguntas, Salvar cópia, quadro do
+  Código da casa, resumo da importação) tem um X no canto, que fecha como o
+  Esc. A linha amarela no alto das janelas, das caixas e da tela de
+  boas-vindas ficou igual à da barra da nota.
+- **Resumo da importação**: cabe na janela no tamanho mínimo, com
+  **Cancelar** e **Gerar** sempre à vista; a tabela ganhou o cabeçalho
+  amarelo preso no alto, linhas alternadas e o número do item à direita.
+- **Tela inicial**: a faixa preta fica presa no alto e só o que está
+  embaixo dela rola; o botão de perfil fica alinhado com a margem da marca.
+- **Menus do Salvar e do perfil** no mesmo estilo dos cartões (borda clara,
+  cantos arredondados e sombra) e com letra maior; o foco pelo teclado fica
+  por dentro do item, e o fundo aparece só com o mouse em cima.
+- Tamanhos de letra numa escala só no app inteiro (barra de título, botões,
+  painel Leitura, pastilhas da Conferência, Formato original e Texto do
+  .XML).
 
 ### Corrigido
 
@@ -120,8 +145,20 @@ de commit (`git log`).
   não mais só com o fundo.
 - Rádios do quadro do Código da casa e da ferramenta ST na cor do app, e não
   mais no azul do sistema.
+- Todo botão mostra quando está sendo pressionado (alguns só repetiam o
+  mouse em cima), e o que está desabilitado tem a mesma aparência no app
+  inteiro.
+- Campos de texto com a mesma borda e os mesmos cantos no app inteiro, sem
+  o fundo amarelo no foco.
+- Decisões lembradas: o filtro escolhido não muda mais de largura.
+- O contorno de foco não é mais cortado no seletor de folha nem nas áreas
+  que rolam por dentro, e o controle levado pelo Tab não fica mais escondido
+  embaixo da faixa preta da tela inicial.
+- Barra da nota: com um nome de perfil longo, os botões não descem mais
+  para uma segunda linha em janelas de 1024 a 1151 px de largura; o nome
+  encurta com reticências.
 
-## Versão 1.2.13
+## Versão 1.3.0 (26/11/2026)
 
 - **Coluna Código da casa** na Conferência: com o cadastro do sistema de
   gestão carregado, cada item mostra o produto da loja, a descrição curta e
@@ -170,13 +207,30 @@ de commit (`git log`).
   janela que abria por cima da nota.
 - Nota emitida pela própria loja: cartão de informação e a linha "Nota
   emitida pela loja" na Conferência, em vez do alerta de outra empresa.
-- Ferramenta ST, MVA e CFOP: o NCM bater com a planilha não basta para o
-  "Sim"; é preciso o CEST da linha ou ST retida na nota, senão o item vai
-  para Confirmar.
-- Ferramenta ST, MVA e CFOP: o lápis **Mudar** em todo item deixa a pessoa
-  trocar a decisão do app, que fica lembrada como "decisão da pessoa".
-- O aviso "Letra reduzida para N pt" da miniatura da folha não quebra mais
-  uma palavra por linha.
+- **Alíquota interestadual esperada**: a ferramenta ST, MVA e CFOP calcula
+  a alíquota que o fornecedor deveria destacar, pela UF dele, a do
+  destinatário e a origem do produto (Resoluções do Senado 22/1989 e
+  13/2012). Item que destaca outra alíquota ganha um aviso na ferramenta e
+  uma linha na Conferência.
+- Fornecedor do Simples Nacional com ST, sem ICMS destacado: a MVA vem da
+  coluna da alíquota esperada, e a tela diz de onde ela veio.
+- **MVA retida**: a MVA que o fornecedor usou é comparada com a da planilha
+  na coluna esperada. Menor vira aviso, para lançar com a da planilha;
+  maior vira alerta, para falar com o contador antes de lançar, porque a
+  orientação é recusar ou devolver a mercadoria e pedir uma nota nova. Quando
+  o app deixa a linha da planilha para a pessoa decidir, a comparação só
+  aparece depois que ela aceita a linha.
+- Ferramenta ST, MVA e CFOP: na nota sem CEST, a ST retida pelo fornecedor
+  não basta mais para o "Sim"; o item vai para Confirmar com o motivo
+  (CEST obrigatório, Convênio ICMS 142/2018, cláusula vigésima, I). CEST
+  de outro segmento diz qual segmento o CEST da nota indica.
+- XML grande que demora a abrir (o antivírus examina o arquivo inteiro na
+  primeira abertura) vai para o leitor de XML, e não mais para a recusa
+  "grande demais para uma NF-e" ou "não é uma NF-e".
+- O menu do perfil não fecha mais sozinho quando é clicado logo depois de a
+  janela abrir.
+- Abrir arquivos grandes: uma lentidão passageira do computador não faz mais
+  o app parar de usar a leitura em segundo plano até ser fechado.
 - A mensagem "a pasta de rede não respondeu" só aparece para caminho de
   rede (`\\servidor\...` ou unidade mapeada de rede); arquivo no disco do
   computador não tem mais o prazo de 2 segundos.
@@ -187,6 +241,16 @@ de commit (`git log`).
   decisão lembrada", "1 sem CFOP (precisa de você) fica como está").
 - README novo, mais curto, com imagens; o texto detalhado foi para o
   manual (`docs/manual.md`) e o histórico para este arquivo.
+
+## Versão 1.2.13
+
+- Ferramenta ST, MVA e CFOP: o NCM bater com a planilha não basta para o
+  "Sim"; é preciso o CEST da linha ou ST retida na nota, senão o item vai
+  para Confirmar.
+- Ferramenta ST, MVA e CFOP: o lápis **Mudar** em todo item deixa a pessoa
+  trocar a decisão do app, que fica lembrada como "decisão da pessoa".
+- O aviso "Letra reduzida para N pt" da miniatura da folha não quebra mais
+  uma palavra por linha.
 
 ## Versão 1.2.12
 
