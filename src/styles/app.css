@@ -2534,6 +2534,33 @@ ul {
   width: min(52rem, calc(100vw - 2 * var(--esp-5)));
 }
 
+/* Janela baixa (680 x 560 a 125%): a janela fica na altura máxima do
+   diálogo, a lista encolhe (até a altura mínima) e o corpo rola se ainda
+   faltar espaço; a cabeça e o rodapé com Cancelar e Gerar ficam sempre à
+   mostra. */
+.caixa-importacao[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.caixa-importacao > .caixa-dialogo__cabeca,
+.caixa-importacao > .caixa-dialogo__botoes {
+  flex: none;
+}
+
+.caixa-importacao > .caixa-dialogo__corpo {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.caixa-importacao .importacao__rolagem {
+  flex: 1 1 auto;
+  min-height: var(--importacao-lista-minima);
+}
+
 .importacao__contagem {
   margin: var(--esp-3) 0;
   padding-left: var(--esp-5);
@@ -2557,6 +2584,27 @@ ul {
   border-bottom: var(--borda) solid var(--cor-borda-suave);
   text-align: left;
   vertical-align: top;
+}
+
+/* A tabela do app: cabeçalho amarelo com texto preto 700 (preso no alto
+   da lista que rola), linhas alternadas, o número do item à direita. */
+.importacao__lista th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--cor-destaque);
+  color: var(--cor-texto-sobre-destaque);
+  font-weight: var(--peso-forte);
+  white-space: nowrap;
+}
+
+.importacao__lista tbody tr:nth-child(even) {
+  background: var(--cor-zebra);
+}
+
+.importacao__lista :is(th, td):first-child {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
 }
 
 .importacao__detalhe {

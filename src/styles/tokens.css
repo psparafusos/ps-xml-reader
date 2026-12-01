@@ -204,6 +204,8 @@
   --config-coluna-minima: 220px;
   --config-campo-dias: 120px;
   --config-campo-minimo: 240px;
+  /* Resumo do XML de importação: a lista não encolhe menos que isto. */
+  --importacao-lista-minima: 96px;
   /* Marca do rádio e da caixa de marcar (accent-color), nunca o azul do
      sistema. */
   --marca-cor: var(--ps-preto);

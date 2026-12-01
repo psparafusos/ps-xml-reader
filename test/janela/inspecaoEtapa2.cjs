@@ -579,6 +579,140 @@ async function casosInspecaoEtapa2(ctx) {
       );
     },
   );
+
+  // ---------- resumo da importação ----------
+
+  await caso(
+    'Etapa 2, A12 e A13: resumo da importação cabe em 680 x 560 a 125% com Cancelar e Gerar à mostra e a tabela com cabeçalho amarelo; X no quadro e no resumo',
+    async () => {
+      const { dialog } = require('electron');
+      const perfisAntes = (await avaliar('window.psApi.perfis()')).config;
+      const notaImp = path.join(tmp, 'etapa2-nfe-importacao.xml');
+      fs.copyFileSync(path.join(FIX_IMP, 'nfe-importacao.xml'), notaImp);
+      const original = dialog.showOpenDialog;
+      dialog.showOpenDialog = async () => ({
+        canceled: false,
+        filePaths: [path.join(FIX_IMP, 'cadastro.json')],
+      });
+      try {
+        const r = await avaliar('window.psApi.importarCadastro()');
+        confere(r.status === 'ok', `cadastro: ${r.status}`);
+      } finally {
+        dialog.showOpenDialog = original;
+      }
+      try {
+        // A pergunta do primeiro cadastro: mostrar a coluna.
+        await aguardar(
+          `[...document.querySelectorAll('dialog[open] .caixa-dialogo__botoes button')].some((b) => b.textContent.trim() === 'Mostrar a coluna')`,
+          5000,
+        )
+          .then(() =>
+            avaliar(
+              `[...document.querySelectorAll('dialog[open] .caixa-dialogo__botoes button')].find((b) => b.textContent.trim() === 'Mostrar a coluna').click(); true`,
+            ),
+          )
+          .catch(() => null);
+        await abrirNota(notaImp);
+        await irParaConferencia();
+        // Quadro do Código da casa: o X no canto.
+        await aguardar(
+          `!!document.querySelector('[aria-label^="Escolher o produto da casa do item"]')`,
+          15000,
+          'a coluna Código da casa não apareceu',
+        );
+        await avaliar(
+          `document.querySelector('[aria-label^="Escolher o produto da casa do item"]').click(); true`,
+        );
+        await aguardar(`!!document.querySelector('dialog.casa-quadro[open]')`);
+        confere(
+          (await xDaJanela('dialog.casa-quadro[open]'))?.rotulo === 'Fechar',
+          'quadro do Código da casa sem o X',
+        );
+        await capturar('etapa2-A10-quadro-x-1366.png');
+        await fecharDialogos();
+        // Resumo: a opção acende quando o motor responde.
+        let pronto = false;
+        for (let i = 0; i < 60 && !pronto; i++) {
+          await avaliar(
+            `document.getElementById('btn-salvar-mais').click(); true`,
+          );
+          await aguardar(`!document.getElementById('menu-salvar').hidden`);
+          pronto = !(await avaliar(
+            `document.getElementById('btn-gerar-importacao').disabled`,
+          ));
+          if (!pronto) {
+            await avaliar(
+              `document.getElementById('btn-salvar-mais').click(); true`,
+            );
+            await espera(250);
+          }
+        }
+        confere(pronto, 'Gerar XML de importação não acendeu');
+        await avaliar(
+          `document.getElementById('btn-gerar-importacao').click(); true`,
+        );
+        await aguardar(
+          `!!document.querySelector('dialog.caixa-importacao[open]')`,
+        );
+        confere(
+          (await xDaJanela('dialog.caixa-importacao[open]'))?.rotulo ===
+            'Fechar',
+          'resumo da importação sem o X',
+        );
+        const cab = await avaliar(`(() => {
+          const th = document.querySelector('dialog.caixa-importacao[open] .importacao__lista th');
+          const s = getComputedStyle(th);
+          const amarelo = getComputedStyle(document.documentElement).getPropertyValue('--ps-amarelo').trim();
+          const sonda = document.createElement('i');
+          sonda.style.color = amarelo;
+          document.body.append(sonda);
+          const esperado = getComputedStyle(sonda).color;
+          sonda.remove();
+          return { fundo: s.backgroundColor, esperado, cor: s.color, peso: s.fontWeight };
+        })()`);
+        confere(
+          cab.fundo === cab.esperado && cab.cor === PRETO && cab.peso === '700',
+          `cabeçalho da tabela: ${JSON.stringify(cab)}`,
+        );
+        await capturar('etapa2-A13-resumo-1366.png');
+        const cabe = () =>
+          avaliar(`(() => {
+            const d = document.querySelector('dialog.caixa-importacao[open]');
+            const r = d.getBoundingClientRect();
+            const dentro = (e) => { const x = e.getBoundingClientRect(); return x.top >= r.top - 0.5 && x.bottom <= r.bottom + 0.5 && x.bottom <= innerHeight + 0.5; };
+            const botoes = [...d.querySelectorAll('.caixa-dialogo__botoes button')];
+            const corpo = d.querySelector('.caixa-dialogo__corpo');
+            return {
+              botoes: botoes.map((b) => b.textContent.trim() + ':' + dentro(b)),
+              sobraDialogo: d.scrollHeight - d.clientHeight,
+              corpoRola: corpo.scrollHeight > corpo.clientHeight + 1,
+              lista: Math.round(d.querySelector('.importacao__rolagem').getBoundingClientRect().height),
+              alturas: [Math.round(r.height), innerHeight],
+            };
+          })()`);
+        let medida = null;
+        await emTamanho(680, 560, 1.25, async () => {
+          medida = await cabe();
+          await capturar('etapa2-A12-resumo-680-125.png');
+        });
+        confere(
+          medida.botoes.length === 2 &&
+            medida.botoes.every((b) => b.endsWith(':true')) &&
+            medida.sobraDialogo <= 1,
+          `resumo em 680 x 560 a 125%: ${JSON.stringify(medida)}`,
+        );
+        await fecharDialogos();
+      } finally {
+        await fecharDialogos();
+        await avaliar('window.psApi.removerCadastro()');
+        const g = await avaliar(
+          `window.psApi.gravarConfigConferencia(${JSON.stringify(perfisAntes)})`,
+        );
+        if (g?.estado) wc().send('perfis-mudou', g.estado);
+        await espera(300);
+      }
+    },
+  );
 }
 
 module.exports = { casosInspecaoEtapa2 };
